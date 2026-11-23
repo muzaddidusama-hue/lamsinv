@@ -43,7 +43,11 @@ router.post('/webhook', async (req, res) => {
   const signature = req.headers['x-hub-signature-256'] || '';
   const rawBody = req.rawBody;
   if (!rawBody || !signature.startsWith('sha256=')) {
-    console.warn('[WhatsApp webhook] Rejected: request body or Meta signature header is missing.');
+    console.warn('[WhatsApp webhook] Rejected: request body or Meta signature header is missing.', {
+      hasRawBody: Boolean(rawBody),
+      hasSignature: Boolean(signature),
+      hasParsedBody: Boolean(req.body)
+    });
     return res.sendStatus(401);
   }
   const expected = `sha256=${crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex')}`;
@@ -83,10 +87,11 @@ router.post('/webhook', async (req, res) => {
 export async function sendWhatsAppMessage(to, text) {
   const { token, phoneNumberId } = getWhatsAppConfig();
   if (!token || !phoneNumberId) throw new Error('WhatsApp Cloud API credentials are not configured.');
+  const cleanTo = String(to || '').replace(/\D/g, '');
   const response = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } })
+    body: JSON.stringify({ messaging_product: 'whatsapp', to: cleanTo, type: 'text', text: { body: text } })
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || `WhatsApp API returned ${response.status}`);
@@ -106,9 +111,9 @@ function formatDate(value) {
 
 function parseStockQuery(query) {
   const normalized = normalize(query);
-  const house = /\bshowroom\b/.test(normalized)
+  const house = (/\bshowroom\b/.test(normalized) || query.includes('শোরুম'))
     ? 'Showroom'
-    : (/\bho\b|\bhead office\b|\bheadoffice\b/.test(normalized) ? 'Head Office' : null);
+    : ((/\bho\b|\bhead office\b|\bheadoffice\b/.test(normalized) || query.includes('হেড অফিস') || query.includes('হেডঅফিস')) ? 'Head Office' : null);
   const searchText = normalized
     .replace(/\bhead office\b/g, ' ')
     .replace(/\b(showroom|headoffice|ho|stock|current|all|available|availability|please|show|check|inventory)\b/g, ' ')
@@ -229,15 +234,35 @@ async function sendWhatsAppMessages(to, messages) {
 }
 async function handleIncomingMessage(from, text) {
   const normalized = normalize(text);
-  if (normalized === 'help' || normalized === 'menu' || normalized === 'hi' || normalized === 'hello') {
-    await sendWhatsAppMessage(from, 'Welcome to Lams Power. For stock, send a product name/model such as “SolarOn 3600”.');
+  if (
+    normalized === 'help' ||
+    normalized === 'menu' ||
+    normalized === 'hi' ||
+    normalized === 'hello' ||
+    text.includes('হাই') ||
+    text.includes('হ্যালো') ||
+    text.includes('হেল্প') ||
+    text.includes('মেনু')
+  ) {
+    await sendWhatsAppMessage(
+      from,
+      'Welcome to Lams Power.\n\n📦 স্টক দেখতে প্রোডাক্টের নাম বা মডেল লিখুন (যেমন: SolarOn 3600)\n🏢 হেড অফিস স্টক: "head office" বা "হেড অফিস"\n🏬 শোরুম স্টক: "showroom" বা "শোরুম"\n📊 সব স্টক: "stock" বা "স্টক"'
+    );
     return;
   }
-  if (normalized.includes('price') || text.includes('দাম') || normalized.includes('rate')) {
+  if (normalized.includes('price') || text.includes('দাম') || normalized.includes('rate') || text.includes('মূল্য')) {
     await sendWhatsAppMessage(from, 'Please visit https://lamspower.pro.bd for product prices or contact our sales team.');
     return;
   }
-  if (normalized.includes('address') || normalized.includes('location') || normalized.includes('office address') || normalized.includes('corporate office')) {
+  if (
+    normalized.includes('address') ||
+    normalized.includes('location') ||
+    normalized.includes('office address') ||
+    normalized.includes('corporate office') ||
+    text.includes('ঠিকানা') ||
+    text.includes('লোকেশন') ||
+    text.includes('অফিস')
+  ) {
     await sendWhatsAppMessage(from, 'Corporate Office: 1476, Alobdi Eidgah, Mirpur 12, Dhaka. Showroom: Kaptan Bazar Complex, Bhaban #1, Shop #86, Nawabpur Road, Dhaka-1203.');
     return;
   }

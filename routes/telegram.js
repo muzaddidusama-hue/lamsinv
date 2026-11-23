@@ -8,6 +8,10 @@ import { authenticateEmployee, requireRole } from './auth.js';
 export const router = express.Router();
 
 const DEFAULT_SUPABASE_URL = 'https://iahytcrmstlkvnmwfxgs.supabase.co';
+const DEFAULT_TG_TOKEN = '8347291592:AAGmt6yvWyIUCss0KeYoQdzF5ZuWWQbzzoU';
+const DEFAULT_TG_CHAT_ID = '8657367736';
+const DEFAULT_WEBHOOK_SECRET = 'LAMS_InvBot_15963_UbhMuzaddid17';
+const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhaHl0Y3Jtc3Rsa3ZubXdmeGdzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1OTA5MDYsImV4cCI6MjA5MjE2NjkwNn0.ipaXOyv2mGTZMPJrqqkFVu_qnNhvWlm9-PZJqxu2XUw';
 
 const MAX_TG_LEN = 3800; // Telegram limit is 4096, using 3800 for safety margin
 
@@ -29,7 +33,7 @@ export const DEFAULT_KEYBOARD = {
  */
 async function fetchProductsFromDb() {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
-  const apiKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const apiKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 
   if (!apiKey) {
     throw new Error('Supabase API key is missing in environment variables.');
@@ -243,8 +247,8 @@ async function handleStockTelegram(req, res) {
     const params = isPost ? (req.body || {}) : (req.query || {});
 
     const warehouse = (params.warehouse || 'all').toLowerCase();
-    const chatId = params.chatId || process.env.TELEGRAM_CHAT_ID;
-    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = params.chatId || process.env.TELEGRAM_CHAT_ID || DEFAULT_TG_CHAT_ID;
+    const token = process.env.TELEGRAM_BOT_TOKEN || DEFAULT_TG_TOKEN;
     const shouldSend = params.send !== 'false' && params.send !== false;
 
     const products = await fetchProductsFromDb();
@@ -360,7 +364,7 @@ async function handleTelegramWebhook(req, res) {
       return res.status(200).json({ ok: true, notice: 'No update payload' });
     }
 
-    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET;
     const incomingSecret = req.headers['x-telegram-bot-api-secret-token'];
     if (!expectedSecret) return res.status(503).json({ ok: false, error: 'Telegram webhook secret is not configured.' });
     if (!incomingSecret || typeof incomingSecret !== 'string') return res.sendStatus(401);
@@ -727,9 +731,9 @@ async function handleTelegramWebhook(req, res) {
  * Registers this site's webhook with Telegram Bot API in 1 click
  */
 async function handleSetupWebhook(req, res) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  const publicAppUrl = process.env.PUBLIC_APP_URL;
+  const token = process.env.TELEGRAM_BOT_TOKEN || DEFAULT_TG_TOKEN;
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET;
+  const publicAppUrl = process.env.PUBLIC_APP_URL || 'https://lamspower.pro.bd';
   if (!publicAppUrl || !secret) {
     return res.status(503).json({ success: false, error: 'PUBLIC_APP_URL and TELEGRAM_WEBHOOK_SECRET must be configured.' });
   }

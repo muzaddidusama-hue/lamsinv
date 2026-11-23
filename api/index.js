@@ -68,5 +68,12 @@ app.use('/api/notify', notificationRouter);
 app.use('/api/telegram', telegramRouter);
 app.use('/api/whatsapp', whatsappRouter);
 
+// Disable Vercel's default body parser so Express can read raw stream into req.rawBody for Meta signature verification
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
 // Export default app for Vercel Serverless
 export default app;
