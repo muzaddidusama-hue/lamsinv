@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import './StockManagement.css';
 
 const getTodayFormatted = () => {
   const d = new Date();
@@ -197,26 +198,26 @@ const StockManagement = () => {
   );
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-4 pb-20 px-2 md:px-0" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
+    <div className="stock-glass-page w-full max-w-7xl mx-auto space-y-4 pb-20 px-2 md:px-0" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
       
       {/* টপ সেকশন */}
-      <div className="bg-white p-4 md:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+      <div className="stock-glass-panel stock-glass-toolbar p-4 md:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h2 className="text-xl md:text-2xl font-black text-slate-800">📊 স্টক ম্যানেজমেন্ট</h2>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Inventory Management</p>
           </div>
           
-          <div className="flex bg-slate-100 p-1 rounded-2xl self-stretch md:self-auto">
+          <div className="stock-glass-segmented flex bg-slate-100 p-1 rounded-2xl self-stretch md:self-auto">
             <button 
               onClick={() => { setActiveHouse('Head Office'); closeModal(); }}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-xl font-black text-xs transition-all ${activeHouse === 'Head Office' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`stock-glass-segment flex-1 md:flex-none px-6 py-2.5 rounded-xl font-black text-xs transition-all ${activeHouse === 'Head Office' ? 'bg-white text-slate-900 shadow-sm is-active' : 'text-slate-400 hover:text-slate-600'}`}
             >
               🏢 HEAD OFFICE
             </button>
             <button 
               onClick={() => { setActiveHouse('Showroom'); closeModal(); }}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-xl font-black text-xs transition-all ${activeHouse === 'Showroom' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`stock-glass-segment flex-1 md:flex-none px-6 py-2.5 rounded-xl font-black text-xs transition-all ${activeHouse === 'Showroom' ? 'bg-white text-slate-900 shadow-sm is-active' : 'text-slate-400 hover:text-slate-600'}`}
             >
               🏪 SHOWROOM
             </button>
@@ -229,7 +230,7 @@ const StockManagement = () => {
             placeholder={`🔍 সার্চ করুন (${activeHouse}-এ)...`} 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="flex-1 p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-slate-900 transition-all" 
+            className="stock-glass-input flex-1 p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-slate-900 transition-all"
           />
           <div className="flex flex-wrap gap-2">
              <button onClick={() => { setSelectedProduct(null); setModalProductSearchText(''); setModalType('price'); setUpdateModal(true); }} className="bg-blue-600 text-white px-5 py-3 rounded-2xl font-black text-xs shadow-lg active:scale-95 transition-all">💰 আপডেট প্রাইস</button>
@@ -240,10 +241,10 @@ const StockManagement = () => {
       </div>
 
       {/* টেবিল */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="stock-glass-panel stock-glass-table bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-slate-50 border-b">
+            <thead className="stock-glass-table-head bg-slate-50 border-b">
               <tr className="text-[10px] uppercase font-black text-slate-400">
                 <th className="p-5">প্রোডাক্ট ইনফো</th>
                 <th className="p-5 text-right">দাম</th>
@@ -258,7 +259,7 @@ const StockManagement = () => {
               ) : filteredProducts.length === 0 ? (
                 <tr><td colSpan="5" className="p-20 text-center font-bold text-slate-300 italic">কোনো প্রোডাক্ট পাওয়া যায়নি</td></tr>
               ) : filteredProducts.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50/50">
+                <tr key={p.id} className="stock-glass-row hover:bg-slate-50/50">
                   <td className="p-5">
                     <div className="font-black text-slate-900">{p.name}</div>
                     <div className="text-[10px] font-bold text-slate-400 uppercase">{p.model}</div>
@@ -319,8 +320,8 @@ const StockManagement = () => {
 
       {/* মডাল কোড */}
       {updateModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-[2.5rem] p-6 md:p-10 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="stock-glass-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4">
+          <div className="stock-glass-modal bg-white rounded-[2.5rem] p-6 md:p-10 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="mb-6 space-y-1.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-2xl font-black text-slate-900">
@@ -352,10 +353,10 @@ const StockManagement = () => {
                     }}
                     onFocus={() => setShowModalProductDropdown(true)}
                     onBlur={() => setTimeout(() => setShowModalProductDropdown(false), 200)}
-                    className="w-full p-4 bg-slate-50 border rounded-2xl font-bold outline-none focus:ring-2 focus:ring-blue-600"
+                    className="stock-glass-input w-full p-4 bg-slate-50 border rounded-2xl font-bold outline-none focus:ring-2 focus:ring-blue-600"
                   />
                   {showModalProductDropdown && (
-                    <div className="absolute w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl z-[100] max-h-60 overflow-y-auto custom-scrollbar">
+                    <div className="stock-glass-dropdown absolute w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl z-[100] max-h-60 overflow-y-auto custom-scrollbar">
                       {modalDisplayedProducts.length > 0 ? modalDisplayedProducts.map(p => (
                         <div 
                           key={p.id} 
@@ -401,7 +402,7 @@ const StockManagement = () => {
                         value={customSource}
                         onChange={(e) => setCustomSource(e.target.value)}
                         placeholder="কারণ লিখুন (যেমন: Manual Counting, Adjustment, Correction etc.)..."
-                        className="w-full p-4 bg-slate-50 border border-orange-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800"
+                        className="stock-glass-input w-full p-4 bg-slate-50 border border-orange-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800"
                         required
                       />
                     </div>
@@ -418,7 +419,7 @@ const StockManagement = () => {
                     value={reduceReason}
                     onChange={(e) => setReduceReason(e.target.value)}
                     placeholder="কারণ লিখুন (যেমন: damaged, returned, transfer, checking etc.)..."
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-red-500 text-slate-800"
+                    className="stock-glass-input w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-red-500 text-slate-800"
                     required
                   />
                 </div>
@@ -432,7 +433,7 @@ const StockManagement = () => {
                     type="date" 
                     value={manualDate}
                     onChange={(e) => setManualDate(e.target.value)}
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                    className="stock-glass-input w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
                     required
                   />
                 </div>
@@ -447,7 +448,7 @@ const StockManagement = () => {
                   value={newValue}
                   onChange={(e) => setNewValue(e.target.value)}
                   placeholder="সংখ্যা লিখুন..."
-                  className="w-full p-5 bg-slate-50 border border-slate-200 rounded-3xl font-black text-2xl outline-none focus:ring-2 focus:ring-blue-500"
+                  className="stock-glass-input w-full p-5 bg-slate-50 border border-slate-200 rounded-3xl font-black text-2xl outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
