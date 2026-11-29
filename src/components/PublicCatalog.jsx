@@ -1918,7 +1918,9 @@ const PublicCatalog = ({ onAdminClick }) => {
 
           {landingConfig.actual_footer_image && (
             <div className="max-w-[540px] w-full flex justify-center md:justify-end">
-              <OptimizedImage src={landingConfig.actual_footer_image} alt="LAMS Energy Partner" className="max-h-36 w-auto object-contain" width={500} />
+              <div className="inline-flex max-w-full rounded-2xl bg-slate-50 p-3 shadow-sm ring-1 ring-white/70">
+                <OptimizedImage src={landingConfig.actual_footer_image} alt="LAMS Energy Partner" className="max-h-36 max-w-full w-auto object-contain" width={500} />
+              </div>
             </div>
           )}
         </div>
