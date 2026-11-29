@@ -19,6 +19,7 @@ const Reports = () => {
   const [customerSearch, setCustomerSearch] = useState('');
   const [customerSuggestions, setCustomerSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const customerSearchRequestRef = useRef(0);
 
   // প্রোডাক্ট স্টেট
   const [allProducts, setAllProducts] = useState([]);
@@ -321,16 +322,37 @@ const [invSerials, setInvSerials] = useState([]);
   };
 
   const filteredCustomers = useMemo(() => {
-    if (!reportData) return [];
-    return Object.values(reportData.customerStats)
+    const searchStr = String(customerSearch || '').trim().toLocaleLowerCase();
+    const reportCustomers = Object.values(reportData?.customerStats || {});
+    const reportCustomersByIdentity = new Map(reportCustomers.map(customer => [
+      `${String(customer.name || '').toLocaleLowerCase()}_${String(customer.phone || '').toLocaleLowerCase()}`,
+      customer
+    ]));
+    const searchedCustomers = searchStr.length >= 2
+      ? customerSuggestions.map(customer => {
+        const identity = `${String(customer.name || '').toLocaleLowerCase()}_${String(customer.phone || '').toLocaleLowerCase()}`;
+        return reportCustomersByIdentity.get(identity) || {
+          ...customer,
+          amount: 0,
+          items: [],
+          bills: []
+        };
+      })
+      : [];
+    const customers = [...new Map([...reportCustomers, ...searchedCustomers].map(customer => [
+      `${String(customer.name || '').toLocaleLowerCase()}_${String(customer.phone || '').toLocaleLowerCase()}`,
+      customer
+    ])).values()];
+
+    return customers
       .filter(c => {
-        const nameStr = c.name ? String(c.name).toLowerCase() : '';
-        const phoneStr = c.phone ? String(c.phone) : '';
-        const searchStr = customerSearch ? customerSearch.toLowerCase() : '';
-        return nameStr.includes(searchStr) || phoneStr.includes(searchStr);
+        const nameStr = String(c.name || '').toLocaleLowerCase();
+        const addressStr = String(c.address || '').toLocaleLowerCase();
+        const phoneStr = String(c.phone || '').toLocaleLowerCase();
+        return nameStr.includes(searchStr) || addressStr.includes(searchStr) || phoneStr.includes(searchStr);
       })
       .sort((a, b) => b.amount - a.amount);
-  }, [reportData, customerSearch]);
+  }, [reportData, customerSearch, customerSuggestions]);
 
   useEffect(() => {
     generateReport();
@@ -440,7 +462,7 @@ const checkIsTransfer = (val) => {
         while (hasMore) {
           const { data: pageData, error: pageErr } = await supabase
             .from('chalans')
-            .select(`*, customers(name, phone), chalan_items(*, products(name, model, category))`)
+            .select(`*, customers(name, phone, address), chalan_items(*, products(name, model, category))`)
             .order('created_at', { ascending: false })
             .range(fromOffset, fromOffset + PAGE_SIZE - 1);
 
@@ -823,9 +845,10 @@ const checkIsTransfer = (val) => {
       if (isPaid && ch.customers) {
         const custName = ch.customers.name || 'Walk-in';
         const custPhone = ch.customers.phone || '';
+        const custAddress = ch.customers.address || '';
         const custKey = `${custName}_${custPhone}`; 
 
-        if (!data.customerStats[custKey]) data.customerStats[custKey] = { name: custName, phone: custPhone, amount: 0, items: [], bills: [] };
+        if (!data.customerStats[custKey]) data.customerStats[custKey] = { name: custName, phone: custPhone, address: custAddress, amount: 0, items: [], bills: [] };
         data.customerStats[custKey].amount += amt;
         data.customerStats[custKey].bills.push(ch);
         
@@ -875,14 +898,28 @@ const checkIsTransfer = (val) => {
 
   const handleCustomerSearch = async (e) => {
     const val = e.target.value;
+    const query = val.trim();
+    const requestId = ++customerSearchRequestRef.current;
     setCustomerSearch(val);
-    if (val.length >= 2) {
-      const { data } = await supabase.from('customers').select('id, name, phone').or(`name.ilike.%${val}%,phone.ilike.%${val}%`).limit(10);
-      setCustomerSuggestions(data || []); setShowSuggestions(true);
-    } else setShowSuggestions(false);
+    if (query.length >= 2) {
+      setCustomerSuggestions([]);
+      const pattern = `%${query}%`;
+      const [nameResult, addressResult, phoneResult] = await Promise.all([
+        supabase.from('customers').select('id, name, phone, address').ilike('name', pattern).limit(10),
+        supabase.from('customers').select('id, name, phone, address').ilike('address', pattern).limit(10),
+        supabase.from('customers').select('id, name, phone, address').ilike('phone', pattern).limit(10)
+      ]);
+      if (requestId !== customerSearchRequestRef.current) return;
+      const matches = [...(nameResult.data || []), ...(addressResult.data || []), ...(phoneResult.data || [])];
+      setCustomerSuggestions([...new Map(matches.map(customer => [customer.id, customer])).values()].slice(0, 10));
+      setShowSuggestions(true);
+    } else if (requestId === customerSearchRequestRef.current) {
+      setCustomerSuggestions([]);
+      setShowSuggestions(false);
+    }
   };
 
-  const selectCustomer = (cust) => { setCustomerSearch(cust.name); setShowSuggestions(false); };
+  const selectCustomer = (cust) => { setCustomerSuggestions([cust]); setCustomerSearch(cust.name); setShowSuggestions(false); };
 
   const handleProductSearchAction = (e) => {
     const val = e.target.value;
@@ -965,6 +1002,7 @@ const checkIsTransfer = (val) => {
       sheetName = "Customer Purchase";
       data = filteredCustomers.map(cust => ({
         "Client Name": cust.name,
+        "Address": cust.address || '',
         "Phone": cust.phone || '',
         "Total Purchase (৳)": cust.amount
       }));
@@ -1190,10 +1228,10 @@ const checkIsTransfer = (val) => {
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="bg-slate-50 p-4 rounded-xl border">
                 <div className="relative">
-                  <label className="text-[10px] font-black text-slate-400 block mb-1 uppercase">🔍 কাস্টোমার সার্চ (নাম/মোবাইল)</label>
-                  <input type="text" value={customerSearch} onChange={handleCustomerSearch} placeholder="নাম বা মোবাইল নম্বর টাইপ করুন..." className="w-full p-3 bg-white border rounded-xl font-bold text-xs outline-none focus:border-blue-500" />
+                  <label className="text-[10px] font-black text-slate-400 block mb-1 uppercase">🔍 কাস্টোমার সার্চ (নাম/ঠিকানা/মোবাইল)</label>
+                  <input type="text" value={customerSearch} onChange={handleCustomerSearch} placeholder="নাম, ঠিকানা বা মোবাইলের অংশ লিখুন..." className="w-full p-3 bg-white border rounded-xl font-bold text-xs outline-none focus:border-blue-500" />
                   {showSuggestions && customerSuggestions.length > 0 && (
-                    <div className="absolute left-0 w-full mt-1 bg-white border rounded-xl shadow-xl z-50 overflow-hidden max-h-48 overflow-y-auto text-xs font-bold">{customerSuggestions.map(c => (<div key={c.id} onClick={() => selectCustomer(c)} className="p-3 border-b hover:bg-blue-50/40 cursor-pointer">{c.name} — {c.phone}</div>))}</div>
+                    <div className="absolute left-0 w-full mt-1 bg-white border rounded-xl shadow-xl z-50 overflow-hidden max-h-48 overflow-y-auto text-xs font-bold">{customerSuggestions.map(c => (<div key={c.id} onClick={() => selectCustomer(c)} className="p-3 border-b hover:bg-blue-50/40 cursor-pointer"><span>{c.name || 'নাম নেই'} — {c.phone || 'মোবাইল নেই'}</span>{c.address && <span className="block mt-1 text-[10px] font-medium text-slate-500">{c.address}</span>}</div>))}</div>
                   )}
                 </div>
               </div>
@@ -1201,17 +1239,18 @@ const checkIsTransfer = (val) => {
                 <div className="bg-slate-900 text-white font-black text-[10px] tracking-wider uppercase p-3.5">নির্ধারিত তারিখের কেনাকাটার তালিকা ({startDate} থেকে {endDate})</div>
                 <div className="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead><tr className="bg-slate-50 border-b font-black text-slate-400 uppercase"><th className="p-4">কাস্টোমারের নাম</th><th className="p-4">মোবাইল নাম্বার</th><th className="p-4 text-right">মোট পারচেজ ভলিউম</th></tr></thead>
+                    <thead><tr className="bg-slate-50 border-b font-black text-slate-400 uppercase"><th className="p-4">কাস্টোমারের নাম</th><th className="p-4">ঠিকানা</th><th className="p-4">মোবাইল নাম্বার</th><th className="p-4 text-right">মোট পারচেজ ভলিউম</th></tr></thead>
                     <tbody className="divide-y font-bold text-slate-700">
                       {filteredCustomers.map((cust, i) => (
                         <tr key={i} onClick={() => setSelectedCustomerBills(cust)} className="hover:bg-blue-50/40 cursor-pointer transition-colors group">
                           <td className="p-4 text-slate-900 font-black group-hover:text-blue-600 transition-colors flex items-center gap-2"><span>👤 {cust.name}</span><span className="text-[9px] font-black uppercase text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity ml-1">Detail ➔</span></td>
+                          <td className="p-4 text-slate-500 max-w-[220px] truncate" title={cust.address}>{cust.address || '—'}</td>
                           <td className="p-4 text-slate-500 font-mono">{cust.phone || '—'}</td>
                           <td className="p-4 text-right text-emerald-600 font-black text-sm">{cust.amount} ৳</td>
                         </tr>
                       ))}
                       {filteredCustomers.length === 0 && (
-                        <tr><td colSpan="3" className="p-8 text-center text-slate-400 italic">এই সময়ের মধ্যে কোনো কাস্টমার রেকর্ড নেই।</td></tr>
+                        <tr><td colSpan="4" className="p-8 text-center text-slate-400 italic">এই সময়ের মধ্যে কোনো কাস্টমার রেকর্ড নেই।</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -1528,10 +1567,10 @@ const checkIsTransfer = (val) => {
             )}
             {reportType === 'customer' && (
               <>
-                <thead><tr className="border-b border-slate-800 uppercase text-slate-500 font-bold"><th className="pb-2">Client Identity Name</th><th className="pb-2 text-center">Contact Mobile No</th><th className="pb-2 text-right">Cumulative Sales Volume</th></tr></thead>
+                <thead><tr className="border-b border-slate-800 uppercase text-slate-500 font-bold"><th className="pb-2">Client Identity Name</th><th className="pb-2">Address</th><th className="pb-2 text-center">Contact Mobile No</th><th className="pb-2 text-right">Cumulative Sales Volume</th></tr></thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredCustomers.map((cust, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50"><td className="py-2 font-semibold">👤 {cust.name}</td><td className="py-2 text-center font-mono">{cust.phone || '—'}</td><td className="py-2 text-right font-black text-emerald-700">{cust.amount} ৳</td></tr>
+                    <tr key={idx} className="hover:bg-slate-50"><td className="py-2 font-semibold">👤 {cust.name}</td><td className="py-2">{cust.address || '—'}</td><td className="py-2 text-center font-mono">{cust.phone || '—'}</td><td className="py-2 text-right font-black text-emerald-700">{cust.amount} ৳</td></tr>
                   ))}
                 </tbody>
               </>
@@ -1564,7 +1603,7 @@ const checkIsTransfer = (val) => {
             )}
             <tfoot>
               <tr className="border-t border-b border-slate-800 font-bold text-slate-900 uppercase bg-slate-100">
-                <td className="py-2 text-right font-bold" colSpan={reportType === 'ledger_report' && !ledgerSearch ? 5 : (reportType === 'ledger_report' && ledgerSearch ? 3 : 2)}>Grand Valuation Totals:</td>
+                <td className="py-2 text-right font-bold" colSpan={reportType === 'ledger_report' && !ledgerSearch ? 5 : (reportType === 'ledger_report' && ledgerSearch ? 3 : (reportType === 'customer' ? 3 : 2))}>Grand Valuation Totals:</td>
                 <td className="py-2 text-right font-bold text-blue-900">
                   {reportType === 'ledger_report' ? (ledgerSearch ? `${filteredLedgerHistory.reduce((s,c)=>s+c.quantity, 0)} PCS` : `-`) : `${totals.totalActualSold} ৳`}
                 </td>
@@ -1583,7 +1622,7 @@ const checkIsTransfer = (val) => {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-[2.5rem] p-6 md:p-8 w-full max-w-4xl max-h-[90vh] shadow-2xl flex flex-col animate-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-              <div><p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-1">কাস্টোমার অর্ডার হিস্ট্রি</p><h3 className="text-2xl font-black text-slate-800">👤 {selectedCustomerBills.name}</h3><p className="text-sm font-bold text-slate-500 mt-1">📞 {selectedCustomerBills.phone}</p></div>
+              <div><p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-1">কাস্টোমার অর্ডার হিস্ট্রি</p><h3 className="text-2xl font-black text-slate-800">👤 {selectedCustomerBills.name}</h3><p className="text-sm font-bold text-slate-500 mt-1">📞 {selectedCustomerBills.phone}{selectedCustomerBills.address ? ` • ${selectedCustomerBills.address}` : ''}</p></div>
               <div className="flex flex-col items-end gap-2"><button onClick={() => setSelectedCustomerBills(null)} className="w-10 h-10 bg-slate-100 rounded-full hover:bg-red-500 hover:text-white font-bold flex items-center justify-center">✕</button><span className="text-xs font-black text-green-600 bg-green-50 px-3 py-1 rounded-md">Total Paid: {selectedCustomerBills.amount} ৳</span></div>
             </div>
             <div className="overflow-y-auto pr-2 custom-scrollbar flex-1 space-y-6">
