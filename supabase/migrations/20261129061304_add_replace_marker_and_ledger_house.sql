@@ -1,0 +1,5 @@
+ALTER TABLE public.chalan_items
+  ADD COLUMN IF NOT EXISTS is_replace BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE public.ledger
+  ADD COLUMN IF NOT EXISTS house TEXT;

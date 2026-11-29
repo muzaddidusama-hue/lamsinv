@@ -15,21 +15,9 @@ const ChalanIcon = () => (
   </svg>
 );
 
-const ScanIcon = () => (
-  <svg className="w-5 h-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5.077 19.923l.006.007a1.002 1.002 0 001.41 0l.007-.006a1.002 1.002 0 000-1.41l-.007-.007a1.002 1.002 0 00-1.41 0l-.006.007a1.002 1.002 0 000 1.41z" />
-  </svg>
-);
-
 const ReportsIcon = () => (
   <svg className="w-5 h-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
-  </svg>
-);
-
-const BrandIcon = () => (
-  <svg className="w-5 h-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
   </svg>
 );
 
@@ -58,19 +46,13 @@ const SolarCalIcon = () => (
   </svg>
 );
 
-const ApiIcon = () => (
-  <svg className="w-5 h-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-  </svg>
-);
-
 const LogoutIcon = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
     <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 01-3-3h4a3 3 0 013 3v1" />
   </svg>
 );
 
-const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
+const AdminPanel = ({ onLogout, currentUserRole, currentUserName, children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const currentPath = location.pathname;
@@ -228,7 +210,6 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
   // Sidebar navigation menus config (Corrected paths to match App.jsx routing exactly)
   const menuItems = [
     { id: 'dashboard', label: 'ড্যাশবোর্ড', path: '/dashboard', icon: <DashboardIcon />, isDropdown: false },
-    { id: 'smart_scan', label: 'স্মার্ট বারকোড স্ক্যান', path: '/scan', icon: <ScanIcon />, isDropdown: false },
     {
       id: 'product_section',
       label: 'প্রোডাক্ট ডিরেক্টরি',
@@ -239,15 +220,14 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
         { id: 'stock_management', label: 'ইনভেন্টরি ও স্টক লেভেল', path: '/stock' },
       ]
     },
-    { id: 'product_brand', label: 'প্রোডাক্ট ব্র্যান্ড (Product Brand)', path: '/product-brand', icon: <BrandIcon />, isDropdown: false },
     {
       id: 'bill_section',
       label: 'বিলিং ও চালান ইস্যু',
       isDropdown: true,
       icon: <ChalanIcon />,
       subItems: [
-        { id: 'billing_head', label: 'চালান ও বিলিং (হেড অফিস)', path: '/billing' },
-        { id: 'billing_nawab', label: 'ডিরেক্ট বিলিং (নওয়াবপুর)', path: '/challan/nawabpur' },
+        { id: 'billing_head', label: 'Head Office Billing', path: '/billing' },
+        { id: 'billing_nawab', label: 'Showroom Billing', path: '/challan/nawabpur' },
         { id: 'bill_list', label: 'বিল ও চালানের তালিকা', path: '/bills' },
         { id: 'false_billing', label: 'ফলস বিল/চালান', path: '/false-billing' },
         { id: 'broken_manager', label: 'broken প্রোডাক্ট ম্যানেজার', path: '/broken' },
@@ -258,10 +238,9 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
     { id: 'reports', label: 'রিপোর্ট ও খতিয়ান', path: '/reports', icon: <ReportsIcon />, isDropdown: false },
     { id: 'solar_calculator', label: 'সোলার ক্যালকুলেটর', path: '/solarcal', icon: <SolarCalIcon />, isDropdown: false, isHighlighted: true },
     { id: 'error_codes', label: 'ইনভার্টার এরর কোড গাইড', path: '/error-codes', icon: <ErrorGuideIcon />, isDropdown: false },
-    { id: 'frontend_custom', label: 'পাবলিক পেজ এডিট', path: '/frontend-custom', icon: <SettingsIcon />, isDropdown: false },
     { id: 'reseller_offer_admin', label: 'রিসেলার অফার', path: '/reseller-offer-admin', icon: <SettingsIcon />, isDropdown: false },
     { id: 'user_management', label: 'ইউজার ম্যানেজমেন্ট', path: '/user-management', icon: <UserIcon />, isDropdown: false },
-    { id: 'api', label: 'API', path: '/api', icon: <ApiIcon />, isDropdown: false },
+    { id: 'frontend_custom', label: 'পাবলিক পেজ এডিট', path: '/frontend-custom', icon: <SettingsIcon />, isDropdown: false },
   ];
 
   // Flattened items list for quick search navigation
@@ -325,16 +304,16 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
   };
 
   return (
-    <div className="flex h-screen bg-[#f4f6fa] text-slate-700 font-sans antialiased">
+    <div className="flex h-screen bg-[#f9fafb] text-[#374151] font-sans antialiased">
       
       {/* Desktop Sidebar - Poppy Red themed layout */}
-      <aside className="hidden md:flex flex-col w-72 h-full border-r bg-white border-slate-200/80 z-20 transition-all duration-300">
-        <div className="p-6 border-b flex items-center gap-3 sticky top-0 z-10 bg-white border-slate-100">
-          <div className="w-10 h-10 rounded-xl bg-[#ea3838] flex items-center justify-center text-white font-black text-xl shadow-md shadow-[#ea3838]/20">
+      <aside className="glass-nav hidden md:flex flex-col w-72 h-full border-r border-white/70 z-20 transition-all duration-300">
+        <div className="p-6 border-b flex items-center gap-3 sticky top-0 z-10 bg-white/45 border-white/60">
+          <div className="w-10 h-10 rounded-xl bg-[#111827] flex items-center justify-center text-[#f3a712] font-black text-xl shadow-md shadow-slate-900/20">
             L
           </div>
           <div>
-            <h1 className="text-xl font-black bg-gradient-to-r from-[#ea3838] to-red-600 bg-clip-text text-transparent tracking-tight">LAMS POWER</h1>
+            <h1 className="text-xl font-black bg-gradient-to-r from-[#111827] to-[#00a3c7] bg-clip-text text-transparent tracking-tight">LAMS POWER</h1>
             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ERP SYSTEM</p>
           </div>
         </div>
@@ -616,7 +595,7 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
               <span className="text-xs text-slate-500 font-bold uppercase tracking-widest">লোডিং হচ্ছে...</span>
             </div>
           }>
-            <Outlet />
+            {children || <Outlet />}
           </Suspense>
         </div>
       </main>
@@ -627,8 +606,8 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName }) => {
           <div className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40 animate-in fade-in duration-200" onClick={() => setIsMobileMenuOpen(false)}></div>
         )}
         {isMobileMenuOpen && (
-          <div className="fixed bottom-24 right-6 p-2 rounded-2xl shadow-2xl z-50 flex flex-col gap-1 min-w-[260px] animate-in slide-in-from-bottom-4 duration-300 border max-h-[70vh] overflow-y-auto bg-white border-slate-100 text-slate-700">
-            <div className="p-3 border-b border-slate-100 mb-1 sticky top-0 bg-white">
+          <div className="glass-nav fixed bottom-24 right-6 p-2 rounded-2xl z-50 flex flex-col gap-1 min-w-[260px] animate-in slide-in-from-bottom-4 duration-300 max-h-[70vh] overflow-y-auto text-slate-700">
+            <div className="p-3 border-b border-white/60 mb-1 sticky top-0 bg-white/55 backdrop-blur-xl">
               <p className="text-xs font-black text-slate-400 uppercase tracking-widest text-center">Menu Options</p>
             </div>
             {menuItems.map((item) => {

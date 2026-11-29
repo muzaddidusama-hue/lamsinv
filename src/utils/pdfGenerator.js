@@ -177,7 +177,7 @@ export const downloadPDF = async (chalan, customer, items, type = 'Bill') => {
               const model = item.products?.model || item.model || '';
               const cleanModel = model.toUpperCase() === 'N/A' ? '' : model;
               const brand = item.products?.name || item.name || '';
-              const desc = `${cleanCat} ${cleanModel} ${brand}`.replace(/\s+/g, ' ').trim();
+              const desc = `${cleanCat} ${cleanModel} ${brand}${item.is_replace ? ' (REPLACE / REPLACEMENT)' : ''}`.replace(/\s+/g, ' ').trim();
               
               if (type === 'Bill') {
                 return `<tr class="row-item"><td class="col-sl">${index + 1}</td><td class="col-desc">${desc}</td><td class="col-qty">${item.quantity || item.qty}</td><td class="col-price">${item.unit_price}</td><td class="col-total">${item.total_price}</td></tr>`;

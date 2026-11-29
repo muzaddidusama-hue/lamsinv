@@ -107,6 +107,7 @@ const ProductBrand = () => {
             quantity,
             unit_price,
             total_price,
+            is_replace,
             products(id, name, model, category, house)
           )
         `)
@@ -328,10 +329,11 @@ const ProductBrand = () => {
 
   // Sales records for the selected brand
   const brandSalesData = useMemo(() => {
-    if (!selectedBrand) return { transactions: [], totalQtySold: 0, totalSalesAmount: 0, houseSales: {} };
+    if (!selectedBrand) return { transactions: [], totalQtySold: 0, totalReplacementQty: 0, totalSalesAmount: 0, houseSales: {} };
 
     const transactions = [];
     let totalQtySold = 0;
+    let totalReplacementQty = 0;
     let totalSalesAmount = 0;
     const houseSales = {
       'Head Office': { qty: 0, amount: 0, billsCount: 0 },
@@ -356,6 +358,11 @@ const ProductBrand = () => {
             const unitPrice = item.unit_price || (item.products?.unit_price || 0);
             const lineTotal = item.total_price || (qty * unitPrice);
             const house = ch.house || 'Head Office';
+
+            if (item.is_replace) {
+              if (isPaid && inDateRange && !isTransfer) totalReplacementQty += qty;
+              return;
+            }
 
             if (isPaid && inDateRange && !isTransfer) {
               totalQtySold += qty;
@@ -414,6 +421,7 @@ const ProductBrand = () => {
     return {
       transactions: transactions.sort((a, b) => new Date(b.date) - new Date(a.date)),
       totalQtySold,
+      totalReplacementQty,
       totalSalesAmount,
       houseSales
     };
@@ -923,6 +931,10 @@ const ProductBrand = () => {
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 col-span-2">
                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">মোট বিক্রয় (হেড অফিস)</span>
                     <span className="text-xl font-black text-emerald-600">{formatCurrency(brandSalesData.houseSales['Head Office']?.amount || 0)}</span>
+                  </div>
+                  <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-200 col-span-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block mb-1">রিপ্লেসমেন্ট স্টক-আউট</span>
+                    <span className="text-xl font-black text-amber-800">{brandSalesData.totalReplacementQty} পিস</span>
                   </div>
                 </div>
               </div>

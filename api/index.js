@@ -6,10 +6,8 @@ import dotenv from 'dotenv';
 import notificationRouter from '../routes/notifications.js';
 import telegramRouter from '../routes/telegram.js';
 import whatsappRouter from '../routes/whatsapp.js';
-import apiControllerRouter, { apiGatekeeper } from '../routes/apiController.js';
 import authRouter, { authenticateEmployee } from '../routes/auth.js';
 import adminUsersRouter from '../routes/adminUsers.js';
-import aiRouter from '../routes/ai.js';
 
 dotenv.config();
 
@@ -26,12 +24,9 @@ app.use(express.json({ limit: '10mb', verify: (req, res, buffer) => { req.rawBod
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
-// 1. API Gatekeeper & Route Controller
+// 1. Authentication and employee management routes
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminUsersRouter);
-app.use('/api/ai', aiRouter);
-app.use('/api/control', apiControllerRouter);
-app.use(apiGatekeeper);
 
 app.get('/api/query', authenticateEmployee, async (req, res) => {
   const targetUrl = req.query.url;

@@ -10,6 +10,7 @@ const Dashboard = () => {
   const [todayChalans, setTodayChalans] = useState([]);
   const [todayBills, setTodayBills] = useState([]);
   const [lowStockProducts, setLowStockProducts] = useState([]);
+  const [recentStockIns, setRecentStockIns] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedItem, setSelectedItem] = useState(null);
@@ -82,9 +83,10 @@ const Dashboard = () => {
     startOfMonth.setHours(0, 0, 0, 0);
     const startOfMonthISO = startOfMonth.toISOString();
     try {
-      const [tChalansRes, stockRes] = await Promise.all([
+      const [tChalansRes, stockRes, stockInsRes] = await Promise.all([
         supabase.from('chalans').select('*, customers(*)').gte('created_at', startOfMonthISO).order('created_at', { ascending: false }),
-        supabase.from('products').select('name, model, house, stock_quantity').lt('stock_quantity', 20).order('stock_quantity', { ascending: true })
+        supabase.from('products').select('name, model, house, stock_quantity').lt('stock_quantity', 20).order('stock_quantity', { ascending: true }),
+        supabase.from('ledger').select('id, product, quantity, date, source, house, in').not('in', 'is', null).order('in', { ascending: false }).limit(5)
       ]);
 
       // Discard stale out-of-order network responses
@@ -94,6 +96,7 @@ const Dashboard = () => {
       setTodayChalans(monthChalans);
       setTodayBills(monthChalans.filter(chalan => chalan.status === 'paid'));
       setLowStockProducts(stockRes.data || []);
+      setRecentStockIns(stockInsRes.error ? [] : (stockInsRes.data || []));
     } catch (error) { 
       console.error('Error fetching dashboard data:', error); 
     }
@@ -377,14 +380,14 @@ const Dashboard = () => {
   };
 
   const handlePrint = () => {
-    const printItems = modalItems.map(item => ({ ...item.products, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
+    const printItems = modalItems.map(item => ({ ...item.products, is_replace: item.is_replace, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
     const customerData = getCustomerData(selectedItem); 
     if (modalType === 'bill') printBill(selectedItem, customerData, printItems);
     else printChallan(selectedItem, customerData, printItems);
   };
 
   const handleDownload = () => {
-    const printItems = modalItems.map(item => ({ ...item.products, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
+    const printItems = modalItems.map(item => ({ ...item.products, is_replace: item.is_replace, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
     const customerData = getCustomerData(selectedItem); 
     downloadPDF(selectedItem, customerData, printItems, modalType === 'bill' ? 'Bill' : 'Challan');
   };
@@ -508,6 +511,33 @@ const Dashboard = () => {
           </div>
         ))}
       </div>
+
+      <section className="bg-white/90 p-6 rounded-2xl border border-slate-200/70 shadow-sm">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <div>
+            <h3 className="text-sm font-black text-[#111827]">সর্বশেষ স্টক ইন</h3>
+            <p className="text-[10px] font-semibold text-slate-400 mt-1">সর্বশেষ ৫টি স্টক এন্ট্রি ও সোর্স</p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-cyan-50 text-cyan-800 text-[10px] font-black">{recentStockIns.length} এন্ট্রি</span>
+        </div>
+        {recentStockIns.length ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {recentStockIns.map(entry => (
+              <article key={entry.id} className="rounded-xl border border-slate-200 bg-[#f9fafb] p-4 flex justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-black text-sm text-slate-800 truncate">{entry.product}</p>
+                  <p className="mt-1 text-[11px] text-slate-500 truncate">সোর্স: {entry.source || 'ম্যানুয়াল এন্ট্রি'}</p>
+                  <p className="mt-1 text-[10px] font-bold text-slate-400">{entry.date ? formatItemDate(`${entry.date}T12:00:00`) : 'তারিখ নেই'}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-lg font-black text-emerald-700">+{entry.quantity || 0}</p>
+                  <p className="text-[10px] font-black uppercase text-slate-500">{entry.house || (/to: nawabpur|to: showroom/i.test(entry.source || '') ? 'Showroom' : 'Head Office')}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm font-semibold text-slate-400">এখনও কোনো স্টক ইন এন্ট্রি নেই</div>}
+      </section>
 
       {/* Graphs Section - Replaces the huge monthly lists */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

@@ -125,6 +125,7 @@ const StockManagement = () => {
             quantity: parseInt(newValue, 10),
             date: manualDate,
             in: finalTimestamp,
+            house: targetHouse,
             source: `${finalSource} (To: ${houseLabel})`
           }])
           .select('id')

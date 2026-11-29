@@ -32,7 +32,7 @@ const BillManager = () => {
         .select(`
           *,
           customers(name, phone, address),
-          chalan_items(quantity, products(name, model))
+          chalan_items(quantity, is_replace, products(name, model))
         `);
 
       if (activeQuery.trim()) {
@@ -49,7 +49,11 @@ const BillManager = () => {
 
       const { data, error } = await queryBuilder;
       if (error) throw error;
-      setRecords(data || []);
+      const getRecordNumber = record => Number(String(record.bill_no || record.chalan_no || '').match(/\d+/)?.[0] || 0);
+      setRecords((data || []).sort((a, b) => {
+        const dateOrder = String(b.created_at || '').slice(0, 10).localeCompare(String(a.created_at || '').slice(0, 10));
+        return dateOrder || getRecordNumber(a) - getRecordNumber(b);
+      }));
     } catch (error) {
       console.error('Error fetching records:', error);
     } finally {
@@ -173,7 +177,7 @@ const BillManager = () => {
   };
 
   const handleDownload = () => {
-    const printItems = viewItems.map(item => ({ ...item.products, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
+    const printItems = viewItems.map(item => ({ ...item.products, is_replace: item.is_replace, quantity: item.quantity, total_price: item.total_price, unit_price: item.unit_price }));
     downloadPDF(viewRecord, getCustomerData(viewRecord), printItems, activeTab === 'bills' ? 'Bill' : 'Challan');
   };
 
@@ -183,6 +187,15 @@ const BillManager = () => {
   
   // 🔴 স্মার্ট লাইভ সার্চ ফিল্টারিং লজিক (উক্ত মাসের মধ্যে)
   let displayRecords = activeTab === 'bills' ? bills : chalans;
+
+  const getDisplayNumber = record => {
+    const number = activeTab === 'bills' ? record.bill_no : record.chalan_no;
+    return Number(String(number || '').match(/\d+/)?.[0] || 0);
+  };
+  displayRecords = [...displayRecords].sort((a, b) => {
+    const dateOrder = String(b.created_at || '').slice(0, 10).localeCompare(String(a.created_at || '').slice(0, 10));
+    return dateOrder || getDisplayNumber(a) - getDisplayNumber(b);
+  });
   
   if (searchQuery.trim()) {
     const query = searchQuery.toLowerCase().trim();
@@ -393,7 +406,7 @@ const BillManager = () => {
               <div className="flex gap-2">
                 <button 
                   onClick={() => {
-                    const pItems = viewItems.map(i => ({...i.products, quantity: i.quantity, total_price: i.total_price, unit_price: i.unit_price}));
+                    const pItems = viewItems.map(i => ({...i.products, is_replace: i.is_replace, quantity: i.quantity, total_price: i.total_price, unit_price: i.unit_price}));
                     activeTab === 'bills' ? printBill(viewRecord, getCustomerData(viewRecord), pItems) : printChallan(viewRecord, getCustomerData(viewRecord), pItems);
                   }} 
                   className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold shadow-lg"

@@ -119,7 +119,7 @@ export const printChallan = (chalan, customer, items) => {
                   const model = item.products?.model || item.model || '';
                   const cleanModel = model.toUpperCase() === 'N/A' ? '' : model;
                   const brand = item.products?.name || item.name || '';
-                  const finalDescription = `${cleanCat} ${cleanModel} ${brand}`.replace(/\s+/g, ' ').trim();
+                  const finalDescription = `${cleanCat} ${cleanModel} ${brand}${item.is_replace ? ' (REPLACE / REPLACEMENT)' : ''}`.replace(/\s+/g, ' ').trim();
 
                   return `
                   <tr class="row-item">

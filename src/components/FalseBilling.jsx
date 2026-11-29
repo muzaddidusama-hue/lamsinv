@@ -5,7 +5,13 @@ import { printBill } from '../utils/printBill';
 import { downloadPDF } from '../utils/pdfGenerator';
 
 const FalseBilling = () => {
+  const getDhakaToday = () => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+  };
   const [docType, setDocType] = useState('bill'); 
+  const [documentDate, setDocumentDate] = useState(getDhakaToday);
     const [phone, setPhone] = useState('');
     const [name, setName] = useState('');
     const [address, setAddress] = useState('');
@@ -113,16 +119,18 @@ const FalseBilling = () => {
     if (cart.length === 0) return alert('কার্ট খালি!');
     const grandTotal = cart.reduce((acc, item) => acc + item.total, 0);
     const printItems = cart.map(item => ({ ...item, quantity: item.qty, total_price: item.total }));
-    if (docType === 'bill') printBill({ bill_no: `BILL-${Date.now().toString().slice(-4)}`, total_amount: grandTotal, created_at: new Date().toISOString() }, { name, phone, address }, printItems);
-    else printChallan({ chalan_no: `F-CHL-${Date.now().toString().slice(-4)}`, total_amount: grandTotal, created_at: new Date().toISOString() }, { name, phone, address }, printItems);
+    const createdAt = new Date(`${documentDate}T12:00:00+06:00`).toISOString();
+    if (docType === 'bill') printBill({ bill_no: `BILL-${Date.now().toString().slice(-4)}`, total_amount: grandTotal, created_at: createdAt }, { name, phone, address }, printItems);
+    else printChallan({ chalan_no: `F-CHL-${Date.now().toString().slice(-4)}`, total_amount: grandTotal, created_at: createdAt }, { name, phone, address }, printItems);
   };
 
   const handleDownload = () => {
     if (!name) return alert('কাস্টমারের নাম দিন!');
     if (cart.length === 0) return alert('কার্ট খালি!');
     const grandTotal = cart.reduce((acc, item) => acc + item.total, 0);
-    const docData = { bill_no: `F-BILL-${Date.now().toString().slice(-4)}`, chalan_no: `F-CHL-${Date.now().toString().slice(-4)}`, created_at: new Date().toISOString(), total_amount: grandTotal };
-    downloadPDF(docData, { name, phone, address }, cart, docType === 'bill' ? 'Bill' : 'Challan');
+    const docData = { bill_no: `F-BILL-${Date.now().toString().slice(-4)}`, chalan_no: `F-CHL-${Date.now().toString().slice(-4)}`, created_at: new Date(`${documentDate}T12:00:00+06:00`).toISOString(), total_amount: grandTotal };
+    const printItems = cart.map(item => ({ ...item, quantity: item.qty, total_price: item.total }));
+    downloadPDF(docData, { name, phone, address }, printItems, docType === 'bill' ? 'Bill' : 'Challan');
   };
 
   const grandTotal = cart.reduce((acc, item) => acc + item.total, 0);
@@ -131,6 +139,7 @@ const FalseBilling = () => {
     <div className="w-full max-w-6xl mx-auto space-y-6 pb-10 px-4" style={{fontFamily: "'Hind Siliguri', sans-serif"}}>
       <div className="bg-slate-900 p-6 rounded-[2rem] flex flex-col md:flex-row justify-between items-center gap-4 text-white shadow-xl">
         <div><h1 className="text-2xl font-black">⚡ False Billing</h1><p className="text-slate-400 text-xs">ডাটাবেজে সেভ হবে না</p></div>
+        <label className="text-xs font-bold flex flex-col gap-1">তারিখ <input type="date" value={documentDate} onChange={e => setDocumentDate(e.target.value)} className="rounded-lg px-3 py-2 text-slate-800" /></label>
         <div className="flex bg-slate-800 p-1.5 rounded-2xl"><button onClick={() => setDocType('bill')} className={`px-6 py-2 rounded-xl font-bold text-sm ${docType === 'bill' ? 'bg-orange-600 text-white' : 'text-slate-400'}`}>🧾 BILL</button><button onClick={() => setDocType('challan')} className={`px-6 py-2 rounded-xl font-bold text-sm ${docType === 'challan' ? 'bg-orange-600 text-white' : 'text-slate-400'}`}>📦 CHALLAN</button></div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">

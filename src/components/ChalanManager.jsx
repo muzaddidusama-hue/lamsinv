@@ -135,6 +135,7 @@ const ChalanManager = () => {
 
       const printItems = items.map(item => ({
         ...item.products,
+        is_replace: item.is_replace,
         quantity: item.quantity,
         total_price: item.total_price,
         unit_price: item.unit_price
@@ -192,7 +193,7 @@ const ChalanManager = () => {
                 <h2 className="text-2xl font-black">{chalan.chalan_no}</h2>
                 <p className="text-xs text-slate-400">Date: {new Date(chalan.created_at).toLocaleDateString()}</p>
               </div>
-              <button onClick={() => printChallan(chalan, getCustomerData(chalan), items.map(i => ({...i.products, quantity: i.quantity, total_price: i.total_price})))} className="bg-slate-100 px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200">🖨️ প্রিন্ট চালান</button>
+              <button onClick={() => printChallan(chalan, getCustomerData(chalan), items.map(i => ({...i.products, is_replace: i.is_replace, quantity: i.quantity, total_price: i.total_price})))} className="bg-slate-100 px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200">🖨️ প্রিন্ট চালান</button>
             </div>
             <table className="w-full text-left mb-6">
               <thead className="text-[10px] uppercase font-black text-slate-400 border-b">

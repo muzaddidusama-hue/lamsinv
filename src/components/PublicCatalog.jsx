@@ -901,10 +901,10 @@ const PublicCatalog = ({ onAdminClick }) => {
   const hasMatchingProducts = categories.some(cat => getSortedProductsList(cat).length > 0);
 
   return (
-    <div className="min-h-screen bg-[#f3f4f6] text-[#374151] flex flex-col antialiased selection:bg-[#ea3838]/10 selection:text-[#ea3838]" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
+    <div className="min-h-screen bg-[#f9fafb] text-[#374151] flex flex-col antialiased selection:bg-[#00a3c7]/10 selection:text-[#007f9b]" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
       
       {/* 🏛️ PREMIUM BLUR NAVIGATION HEADER WITH SUPABASE SITE LOGO */}
-      <header className="bg-[#f3f4f6]/85 backdrop-blur-xl pt-4 sm:pt-5 pb-2 sm:pb-2.5 px-6 md:px-12 sticky top-0 z-50 transition-all border-b border-slate-200/60 shadow-xs">
+      <header className="glass-nav pt-4 sm:pt-5 pb-2 sm:pb-2.5 px-6 md:px-12 sticky top-0 z-50 transition-all border-b border-white/70">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer select-none" onClick={() => handleTabSwitch('home')}>
             <img 
@@ -912,8 +912,8 @@ const PublicCatalog = ({ onAdminClick }) => {
               alt="Lams Power Logo" 
               className="h-10 md:h-11 object-contain" 
             />
-            <h1 className="text-xl font-black text-[#0f172a] tracking-tight uppercase font-['Outfit'] hidden sm:block">
-              Lams<span className="text-[#ea3838] font-black">Power</span>
+            <h1 className="text-xl font-black text-[#111827] tracking-tight uppercase font-['Outfit'] hidden sm:block">
+              Lams<span className="text-[#00a3c7] font-black">Power</span>
             </h1>
           </div>
 
@@ -924,7 +924,7 @@ const PublicCatalog = ({ onAdminClick }) => {
               title="Home"
               className={`p-2.5 rounded-full transition-all duration-200 flex items-center justify-center ${
                 activeTab === 'home' 
-                  ? 'bg-white text-[#ea3838] shadow-sm border border-slate-200/80 scale-105' 
+                  ? 'bg-white/85 text-[#007f9b] shadow-sm border border-white scale-105'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
@@ -939,7 +939,7 @@ const PublicCatalog = ({ onAdminClick }) => {
               title="Store"
               className={`p-2.5 rounded-full transition-all duration-200 flex items-center justify-center ${
                 activeTab === 'products' 
-                  ? 'bg-white text-[#ea3838] shadow-sm border border-slate-200/80 scale-105' 
+                  ? 'bg-white/85 text-[#007f9b] shadow-sm border border-white scale-105'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
@@ -956,7 +956,7 @@ const PublicCatalog = ({ onAdminClick }) => {
               title="Contact Us"
               className={`p-2.5 rounded-full transition-all duration-200 flex items-center justify-center ${
                 activeTab === 'contact' 
-                  ? 'bg-white text-[#ea3838] shadow-sm border border-slate-200/80 scale-105' 
+                  ? 'bg-white/85 text-[#007f9b] shadow-sm border border-white scale-105'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
@@ -969,7 +969,7 @@ const PublicCatalog = ({ onAdminClick }) => {
 
             <button 
               onClick={() => navigate('/solarcal')} 
-              className="bg-gradient-to-r from-[#ea3838] to-orange-500 hover:from-red-600 hover:to-orange-600 text-white px-3.5 py-1.5 rounded-full font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all shadow-md shadow-red-500/20 active:scale-95 flex items-center gap-1.5"
+              className="bg-gradient-to-r from-[#111827] to-[#00a3c7] hover:from-slate-900 hover:to-cyan-700 text-white px-3.5 py-1.5 rounded-full font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all shadow-md shadow-cyan-900/20 active:scale-95 flex items-center gap-1.5"
             >
               <span>☀️</span>
               <span>Solar Calculator</span>
@@ -980,7 +980,7 @@ const PublicCatalog = ({ onAdminClick }) => {
           <div className="hidden sm:flex items-center gap-4">
             <button 
               onClick={onAdminClick}
-              className="bg-white border border-slate-200 hover:border-[#ea3838] text-slate-700 hover:text-[#ea3838] px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider transition-all duration-300 shadow-sm active:scale-95 flex items-center gap-2"
+              className="bg-white/70 border border-white hover:border-[#00a3c7] text-slate-700 hover:text-[#007f9b] px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider transition-all duration-300 shadow-sm active:scale-95 flex items-center gap-2"
             >
               <div className="w-4 h-4 rounded-full border-2 border-current flex items-center justify-center text-[8px] font-black">👤</div>
               Login

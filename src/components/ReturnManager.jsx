@@ -312,7 +312,7 @@ const ReturnManager = () => {
             destinationProductId = destProducts[0].id;
           }
 
-          // Ledger schema-তে house/type column নেই। Warehouse source text-এ থাকে।
+          // Keep the return destination warehouse explicit for recent stock-in views.
           const returnHouse = selectedInvoice.house === 'Showroom' ? 'Nawabpur' : 'Head Office';
           const productLabel = `${item.products?.name} - ${item.products?.model}`;
           const returnSource = `Return from Inv: #${invoiceRef} (To: ${returnHouse}) [item:${item.id}]`;
@@ -324,6 +324,7 @@ const ReturnManager = () => {
             quantity: rq,
             source: returnSource,
             date: returnDate,
+            house: selectedInvoice.house || 'Head Office',
             in: new Date().toISOString()
           }).select('id').single();
           if (ledgerErr) {

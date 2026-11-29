@@ -191,6 +191,7 @@ const getTodayFormatted = () => {
           quantity: parsedQty,
           date: outPurchaseDate,
           in: finalTimestamp,
+          house,
           source: `Out Purchase (To: ${houseLabel})`
         }
       ]);
@@ -294,6 +295,7 @@ const addToCart = () => {
         unit_price: isInHouse ? 0 : (parseFloat(product.unit_price) || 0), 
         qty: parsedQty, 
         total: isInHouse ? 0 : ((parseFloat(product.unit_price) || 0) * parsedQty),
+        is_replace: false,
         hasSN: enableSN,
         serials: validSerials
     }]);
@@ -344,10 +346,15 @@ const addToCart = () => {
       }
       updatedCart[index].qty = parsedQty;
     } else if (field === 'unit_price') {
-      updatedCart[index].unit_price = isInHouse ? 0 : (parseFloat(value) || 0); 
+      updatedCart[index].unit_price = (isInHouse || updatedCart[index].is_replace) ? 0 : (parseFloat(value) || 0);
+    } else if (field === 'is_replace') {
+      updatedCart[index].is_replace = Boolean(value);
+      const originalProduct = products.find(p => p.id === updatedCart[index].product_id);
+      if (!value && originalProduct) updatedCart[index].unit_price = Number(originalProduct.unit_price) || 0;
     }
 
-    updatedCart[index].total = isInHouse ? 0 : (updatedCart[index].qty * updatedCart[index].unit_price);
+    if (field === 'is_replace' && updatedCart[index].is_replace) updatedCart[index].unit_price = 0;
+    updatedCart[index].total = (isInHouse || updatedCart[index].is_replace) ? 0 : (updatedCart[index].qty * updatedCart[index].unit_price);
     setCart(updatedCart);
   };
   const handleGenerateChallan = async () => {
@@ -434,10 +441,11 @@ const addToCart = () => {
           chalan_id: chalanData.id, 
           product_id: item.product_id, 
           quantity: item.qty, 
-          unit_price: item.unit_price, 
-          total_price: item.total 
+          unit_price: item.is_replace ? 0 : item.unit_price,
+          total_price: item.is_replace ? 0 : item.total,
+          is_replace: Boolean(item.is_replace)
         }]);
-        itemsForPrint.push({ ...item, quantity: item.qty, total_price: item.total });
+        itemsForPrint.push({ ...item, unit_price: item.is_replace ? 0 : item.unit_price, quantity: item.qty, total_price: item.is_replace ? 0 : item.total });
 
         // Direct bill হলে স্টকের পরিমাণ রিয়েলটাইমে কমিয়ে নিবো
         if (isDirectPaidBill) {
@@ -562,7 +570,7 @@ const handleQuickBillConfirm = async () => {
     <div className="w-full max-w-6xl mx-auto space-y-6 pb-12 p-4" style={{fontFamily: "'Inter', 'Hind Siliguri', sans-serif"}}>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-           <h1 className="text-2xl font-black text-red-600 tracking-tighter">🧾 চালান ও বিলিং</h1>
+           <h1 className="text-2xl font-black text-[#111827] tracking-tighter">🧾 Head Office Billing</h1>
         </div>
         <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
           <div className="w-full sm:w-48">
@@ -894,6 +902,7 @@ const handleQuickBillConfirm = async () => {
                     <tr key={idx} className="hover:bg-slate-50 transition-colors group">
                       <td className="py-4 font-bold text-slate-800">
                         {item.name} <span className="text-xs text-slate-400 block font-medium">{item.model}</span>
+                        {!isInHouse && <label className="mt-1 flex w-fit items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-black text-amber-800 cursor-pointer"><input type="checkbox" checked={Boolean(item.is_replace)} onChange={e => handleCartDataChange(idx, 'is_replace', e.target.checked)} />Replace • রিপ্লেস</label>}
                         
                         {/* 🔴 SN ব্যাজ এবং ইনলাইন এডিটর */}
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -948,12 +957,12 @@ const handleQuickBillConfirm = async () => {
                       {!isInHouse && (
                         <td className="py-4 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            <input type="number" value={item.unit_price} onChange={(e) => handleCartDataChange(idx, 'unit_price', e.target.value)} className="w-24 p-1.5 bg-slate-50 border rounded-lg text-right font-bold text-xs outline-none focus:border-orange-500" placeholder="0"/>
+                            <input type="number" value={item.unit_price} disabled={item.is_replace} onChange={(e) => handleCartDataChange(idx, 'unit_price', e.target.value)} className="w-24 p-1.5 bg-slate-50 border rounded-lg text-right font-bold text-xs outline-none focus:border-orange-500 disabled:opacity-50" placeholder="0"/>
                             <span className="text-slate-400 text-[11px]">৳</span>
                           </div>
                         </td>
                       )}
-                      {!isInHouse && <td className="py-4 text-right font-black text-slate-900">{item.total} ৳</td>}
+                      {!isInHouse && <td className="py-4 text-right font-black text-slate-900">{item.is_replace ? <span className="text-amber-700">Replace • 0 ৳</span> : `${item.total} ৳`}</td>}
                       <td className="py-4 text-right">
                         <button onClick={() => setCart(cart.filter((_, i) => i !== idx))} className="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
                       </td>

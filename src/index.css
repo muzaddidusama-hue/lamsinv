@@ -2,14 +2,19 @@
 @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap');
 
 :root {
-  --text: #374151; /* gray-700 */
-  --text-h: #0f172a; /* slate-900 */
-  --bg: #f3f4f6; /* off-white bg */
-  --border: #e5e7eb; /* gray-200 */
+  --text: #374151;
+  --text-h: #111827;
+  --bg: #f9fafb;
+  --border: #dbe2ea;
   --code-bg: #f3f4f6;
-  --accent: #ea3838; /* poppy red */
-  --accent-bg: rgba(234, 56, 56, 0.1);
-  --accent-border: rgba(234, 56, 56, 0.5);
+  --accent: #00a3c7;
+  --accent-bg: rgba(0, 163, 199, 0.1);
+  --accent-border: rgba(0, 163, 199, 0.4);
+  --industrial-charcoal: #111827;
+  --industrial-graphite: #374151;
+  --industrial-cyan: #00a3c7;
+  --industrial-amber: #f3a712;
+  --industrial-paper: #f9fafb;
   --social-bg: rgba(244, 243, 236, 0.5);
   --shadow: 0 15px 35px -5px rgba(0,0,0,0.06), 0 5px 15px -3px rgba(0,0,0,0.03);
 
@@ -32,6 +37,32 @@
     font-size: 15px;
   }
 }
+
+body { background: var(--industrial-paper); color: var(--industrial-graphite); }
+
+.glass-nav {
+  background: rgba(249, 250, 251, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 36px rgba(17, 24, 39, 0.1), inset 0 1px rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+.glass-nav-dark {
+  background: rgba(17, 24, 39, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 45px rgba(17, 24, 39, 0.25), inset 0 1px rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* Re-map the former brand accent while keeping red status and danger colors clear. */
+[class~="bg-[#ea3838]"] { background-color: var(--industrial-charcoal) !important; }
+[class~="text-[#ea3838]"] { color: #007f9b !important; }
+[class~="border-[#ea3838]"] { border-color: var(--industrial-cyan) !important; }
+[class~="bg-blue-600"] { background-color: var(--industrial-cyan) !important; }
+[class~="text-blue-600"], [class~="text-blue-700"] { color: #007f9b !important; }
+[class~="hover:bg-blue-700"]:hover { background-color: #007f9b !important; }
 
 @keyframes float {
   0%, 100% {

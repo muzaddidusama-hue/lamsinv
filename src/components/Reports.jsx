@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import * as XLSX from 'xlsx';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
+import ProductBrand from './ProductBrand';
 
 const Reports = () => {
   const date = new Date();
@@ -484,7 +485,7 @@ const checkIsTransfer = (val) => {
                     type: 'out',
                     house: chHouse,
                     quantity: item.quantity,
-                    source: `Sold to: ${cName}`,
+                    source: item.is_replace ? `Replacement Out: ${cName}` : `Sold to: ${cName}`,
                     ref: `Bill: #${ch.bill_no || 'N/A'} ${ch.chalan_no && ch.chalan_no !== 'N/A' ? `(Chl: ${ch.chalan_no})` : ''}`,
                     isPast,
                     isFuture,
@@ -803,7 +804,7 @@ const checkIsTransfer = (val) => {
     const data = {
       totalBills: 0, totalBillAmount: 0, totalChalans: 0, totalChalanAmount: 0,
       houseStats: { 'Head Office': { bills: 0, amount: 0, products: {} }, 'Showroom': { bills: 0, amount: 0, products: {} } },
-      customerStats: {}, productStats: {}, combinedProductStats: {} 
+      customerStats: {}, productStats: {}, combinedProductStats: {}, totalReplacementQty: 0
     };
 
     chalans.forEach(ch => {
@@ -830,6 +831,7 @@ const checkIsTransfer = (val) => {
         
         if (ch.chalan_items) {
           ch.chalan_items.forEach(item => {
+            if (item.is_replace) return;
             const pName = `${item.products?.category || ''} ${item.products?.model || ''}`.trim();
             data.customerStats[custKey].items.push(`${pName} (${item.quantity} pcs)`);
           });
@@ -838,6 +840,10 @@ const checkIsTransfer = (val) => {
 
       if (isPaid && ch.chalan_items) {
         ch.chalan_items.forEach(item => {
+          if (item.is_replace) {
+            data.totalReplacementQty += Number(item.quantity) || 0;
+            return;
+          }
           const pName = `${item.products?.category || ''} ${item.products?.model || ''} ${item.products?.name || ''}`.trim();
           const pKey = `${pName}_${house}`; 
 
@@ -1055,26 +1061,11 @@ const checkIsTransfer = (val) => {
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-6 pb-12" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
-      
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-6 items-end">
-        <div className="flex-1 w-full grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">From Date</label>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-blue-500" />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">To Date</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-blue-500" />
-          </div>
-        </div>
-        <button onClick={generateReport} disabled={loading} className="bg-blue-600 text-white px-10 py-3 h-[50px] rounded-xl font-bold hover:bg-blue-700 shadow-lg active:scale-95">
-          {loading ? 'জেনারেট হচ্ছে...' : '📊 Generate Report'}
-        </button>
-      </div>
-
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-100 p-2 rounded-xl border border-slate-200">
-        <div className="flex flex-wrap gap-2 flex-1">
+    <div className="w-full max-w-6xl mx-auto pb-12" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-5">
+      <nav aria-label="Report sections" className="glass-nav rounded-2xl p-3 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible lg:self-start lg:sticky lg:top-4">
+        <p className="hidden lg:block text-[10px] font-black uppercase tracking-widest text-slate-400 px-3 py-2">Reports • Sections</p>
+        <div className="flex lg:flex-col gap-2 min-w-max lg:min-w-0">
           {[
             { id: 'summary', label: 'সার্বিক হিসাব (Summary)' },
             { id: 'house', label: 'হাউজ রিপোর্ট (HO vs Showroom)' },
@@ -1082,18 +1073,27 @@ const checkIsTransfer = (val) => {
             { id: 'customer', label: 'কাস্টোমার রিপোর্ট' },
             { id: 'product_wise', label: 'প্রোডাক্ট ওয়াইজ রিপোর্ট' },
             { id: 'ledger_report', label: 'লেজার রিপোর্ট (In & Out)' },
-            { id: 'serial_history', label: 'ইনভার্টার সিরিয়াল' } 
+            { id: 'serial_history', label: 'ইনভার্টার সিরিয়াল' },
+            { id: 'brand', label: 'প্রোডাক্ট ব্র্যান্ড' }
           ].map(tab => (
             <button 
               key={tab.id} onClick={() => { setReportType(tab.id); setCustomerSearch(''); setProductSearch(''); setLedgerSearch(''); setSelectedBrand(''); setSerialSearch(''); setLedgerTab('total'); }}
-              className={`flex-1 min-w-[130px] py-3 px-2 rounded-lg font-bold text-[11px] transition-all ${reportType === tab.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:bg-white/50'}`}
+              className={`lg:w-full lg:text-left min-w-[145px] lg:min-w-0 py-3 px-3 rounded-xl font-bold text-[11px] transition-all ${reportType === tab.id ? 'bg-[#111827] text-white shadow-lg' : 'text-slate-600 hover:bg-white/70'}`}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        
-        <div className="flex flex-wrap gap-3">
+      </nav>
+
+      <div className="min-w-0 space-y-4">
+      {reportType !== 'brand' && <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-end">
+        <div className="flex-1 w-full grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">From Date</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-cyan-600" /></div>
+          <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">To Date</label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-cyan-600" /></div>
+        </div>
+        <button onClick={generateReport} disabled={loading} className="bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>
+        <div className="flex flex-wrap gap-2">
           <button onClick={downloadReportPDF} disabled={pdfLoading} className="bg-slate-900 hover:bg-orange-600 text-white px-6 py-3 rounded-lg font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md active:scale-95">
             {pdfLoading ? 'প্রিন্ট ফাইল রেডি হচ্ছে...' : '📥 Download Formal PDF'}
           </button>
@@ -1101,14 +1101,16 @@ const checkIsTransfer = (val) => {
             📊 Export to Excel
           </button>
         </div>
-      </div>
+      </div>}
 
-      {reportData && !loading && (
+      {reportType === 'brand' && <ProductBrand />}
+
+      {reportType !== 'brand' && reportData && !loading && (
         <div className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm">
           
           {reportType === 'summary' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="bg-green-50 border p-5 rounded-xl">
                   <p className="text-green-600 font-black text-xs mb-1 uppercase">Total Bills (Paid)</p>
                   <p className="text-2xl font-black text-slate-900">{reportData.totalBills} টি বিল — <span className="text-green-700">{reportData.totalBillAmount} ৳</span></p>
@@ -1116,6 +1118,10 @@ const checkIsTransfer = (val) => {
                 <div className="bg-orange-50 border p-5 rounded-xl">
                   <p className="text-orange-600 font-black text-xs mb-1 uppercase">Total Hold Chalans</p>
                   <p className="text-2xl font-black text-slate-900">{reportData.totalChalans} টি চালান — <span className="text-orange-700">{reportData.totalChalanAmount} ৳</span></p>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 p-5 rounded-xl">
+                  <p className="text-amber-700 font-black text-xs mb-1 uppercase">Replacement • stock-out</p>
+                  <p className="text-2xl font-black text-slate-900">{reportData.totalReplacementQty} pcs</p>
                 </div>
               </div>
               <div className="border rounded-xl overflow-hidden mt-4">
@@ -1601,6 +1607,8 @@ const checkIsTransfer = (val) => {
           </div>
         </div>
       )}
+      </div>
+    </div>
     </div>
   );
 };

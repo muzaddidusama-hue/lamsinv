@@ -17,7 +17,6 @@ const Reports = lazy(() => import('./components/Reports'));
 const ProductEntry = lazy(() => import('./components/ProductEntry'));
 const StockManagement = lazy(() => import('./components/StockManagement'));
 const FrontEndCustom = lazy(() => import('./components/FrontEndCustom'));
-const SmartUpload = lazy(() => import('./components/SmartUpload'));
 const ReturnManager = lazy(() => import('./components/ReturnManager'));
 const ServiceManager = lazy(() => import('./components/ServiceManager')); 
 const UserManagement = lazy(() => import('./components/UserManagement'));
@@ -29,8 +28,6 @@ const InverterErrorCodes = lazy(() => import('./components/InverterErrorCodes'))
 const SolarCal = lazy(() => import('./components/SolarCal'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./components/TermsOfService'));
-const ProductBrand = lazy(() => import('./components/ProductBrand'));
-const ApiManager = lazy(() => import('./components/ApiManager'));
 
 // 🌐 Public catalog page wrapper that handles navigation to login
 const PublicCatalogWrapper = ({ isAdmin, loadingSession }) => {
@@ -262,7 +259,7 @@ function App() {
                 <p className="text-slate-400 font-bold tracking-widest text-xs uppercase animate-pulse">Loading Error Guide...</p>
               </div>
             }>
-              <InverterErrorCodes />
+              {isAdmin ? <AdminPanel onLogout={handleLogout} currentUserRole={userRole} currentUserName={userName}><InverterErrorCodes /></AdminPanel> : <InverterErrorCodes />}
             </Suspense>
           } />
           <Route path="/inverter-errors" element={
@@ -272,7 +269,7 @@ function App() {
                 <p className="text-slate-400 font-bold tracking-widest text-xs uppercase animate-pulse">Loading Error Guide...</p>
               </div>
             }>
-              <InverterErrorCodes />
+              {isAdmin ? <AdminPanel onLogout={handleLogout} currentUserRole={userRole} currentUserName={userName}><InverterErrorCodes /></AdminPanel> : <InverterErrorCodes />}
             </Suspense>
           } />
           <Route path="/solarcal" element={
@@ -333,9 +330,7 @@ function App() {
           {/* Protected Admin Routes Layout */}
           <Route element={<AdminLayout isAdmin={isAdmin} userRole={userRole} userName={userName} onLogout={handleLogout} loadingSession={loadingSession} />}>
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/scan" element={<SmartUpload />} />
             <Route path="/product-entry" element={<ProductEntry />} />
-            <Route path="/product-brand" element={<ProductBrand />} />
             <Route path="/stock" element={<StockManagement />} />
             <Route path="/broken" element={<BrokenManager />} />
             <Route path="/label-print" element={<LabelPrint />} />
@@ -362,16 +357,6 @@ function App() {
             <Route path="/user-management" element={
               <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
                 <UserManagement />
-              </RoleRoute>
-            } />
-            <Route path="/api" element={
-              <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
-                <ApiManager />
-              </RoleRoute>
-            } />
-            <Route path="/api-manager" element={
-              <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
-                <ApiManager />
               </RoleRoute>
             } />
           </Route>

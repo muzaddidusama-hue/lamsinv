@@ -9,10 +9,8 @@ import { fileURLToPath } from 'url';
 import notificationRouter from './routes/notifications.js';
 import telegramRouter from './routes/telegram.js';
 import whatsappRouter from './routes/whatsapp.js';
-import apiControllerRouter, { apiGatekeeper } from './routes/apiController.js';
 import authRouter, { authenticateEmployee } from './routes/auth.js';
 import adminUsersRouter from './routes/adminUsers.js';
-import aiRouter from './routes/ai.js';
 
 dotenv.config();
 
@@ -83,12 +81,9 @@ connectRedis();
 // Cache TTL in seconds (5 minutes)
 const REDIS_CACHE_TTL = 300;
 
-// 2. API Gatekeeper & Route Controller
+// 2. Authentication and employee management routes
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminUsersRouter);
-app.use('/api/ai', aiRouter);
-app.use('/api/control', apiControllerRouter);
-app.use(apiGatekeeper);
 
 // 3. GET API Query Caching Endpoint
 app.get('/api/query', authenticateEmployee, async (req, res) => {

@@ -254,6 +254,7 @@ const BrokenManager = () => {
               product: `${brokenItem.panel} - ${brokenItem.watt}`,
               quantity: qtyInt,
               source: `Restored from Broken List (To: ${brokenItem.from})`,
+              house: brokenItem.from,
               date: today,
               in: new Date().toISOString()
             }
