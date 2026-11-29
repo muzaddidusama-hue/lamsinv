@@ -1896,7 +1896,7 @@ const PublicCatalog = ({ onAdminClick }) => {
               <img 
                 src={lamsLogo} 
                 alt="Lams Power Logo" 
-                className="h-8 object-contain filter invert opacity-90" 
+                className="h-8 object-contain"
               />
               <h5 className="text-lg font-black text-white tracking-tighter uppercase font-['Outfit']">Lams<span className="text-[#ea3838]">Power</span></h5>
             </div>
@@ -1917,8 +1917,8 @@ const PublicCatalog = ({ onAdminClick }) => {
           </div>
 
           {landingConfig.actual_footer_image && (
-            <div className="max-w-[540px] w-full opacity-80 hover:opacity-100 transition-opacity flex justify-center md:justify-end">
-              <OptimizedImage src={landingConfig.actual_footer_image} alt="LAMS Energy Partner" className="max-h-36 w-auto object-contain filter invert opacity-95" width={500} />
+            <div className="max-w-[540px] w-full flex justify-center md:justify-end">
+              <OptimizedImage src={landingConfig.actual_footer_image} alt="LAMS Energy Partner" className="max-h-36 w-auto object-contain" width={500} />
             </div>
           )}
         </div>
