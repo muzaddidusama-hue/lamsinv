@@ -23,6 +23,15 @@ const BillManager = () => {
   const [editForm, setEditForm] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const getRecordDay = (record) => record.created_at
+    ? new Date(record.created_at).toLocaleDateString('en-CA')
+    : '';
+  const getRecordNumber = (record, tab) => {
+    const number = tab === 'bills' ? record.bill_no : record.chalan_no;
+    const digitGroups = String(number || '').match(/\d+/g);
+    return Number(digitGroups?.[digitGroups.length - 1] || 0);
+  };
+
   const fetchAllRecords = useCallback(async (queryOverride) => {
     setLoading(true);
     try {
@@ -49,11 +58,7 @@ const BillManager = () => {
 
       const { data, error } = await queryBuilder;
       if (error) throw error;
-      const getRecordNumber = record => Number(String(record.bill_no || record.chalan_no || '').match(/\d+/)?.[0] || 0);
-      setRecords((data || []).sort((a, b) => {
-        const dateOrder = String(b.created_at || '').slice(0, 10).localeCompare(String(a.created_at || '').slice(0, 10));
-        return dateOrder || getRecordNumber(a) - getRecordNumber(b);
-      }));
+      setRecords(data || []);
     } catch (error) {
       console.error('Error fetching records:', error);
     } finally {
@@ -188,13 +193,11 @@ const BillManager = () => {
   // 🔴 স্মার্ট লাইভ সার্চ ফিল্টারিং লজিক (উক্ত মাসের মধ্যে)
   let displayRecords = activeTab === 'bills' ? bills : chalans;
 
-  const getDisplayNumber = record => {
-    const number = activeTab === 'bills' ? record.bill_no : record.chalan_no;
-    return Number(String(number || '').match(/\d+/)?.[0] || 0);
-  };
   displayRecords = [...displayRecords].sort((a, b) => {
-    const dateOrder = String(b.created_at || '').slice(0, 10).localeCompare(String(a.created_at || '').slice(0, 10));
-    return dateOrder || getDisplayNumber(a) - getDisplayNumber(b);
+    const dateOrder = getRecordDay(b).localeCompare(getRecordDay(a));
+    if (dateOrder) return dateOrder;
+    const numberOrder = getRecordNumber(b, activeTab) - getRecordNumber(a, activeTab);
+    return numberOrder || String(b.created_at || '').localeCompare(String(a.created_at || ''));
   });
   
   if (searchQuery.trim()) {
