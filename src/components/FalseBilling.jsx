@@ -26,9 +26,17 @@ const FalseBilling = () => {
   const [manualProdModel, setManualProdModel] = useState('');
   const [manualProdPrice, setManualProdPrice] = useState('');
   const searchTimeoutRef = useRef(null);
+  const customerBoxRef = useRef(null);
 
   useEffect(() => {
+    const handlePointerDownOutside = (e) => {
+      if (customerBoxRef.current && !customerBoxRef.current.contains(e.target)) {
+        setActiveSearchField('');
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDownOutside);
     return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
   }, []);
@@ -42,64 +50,46 @@ const FalseBilling = () => {
     void loadProducts();
     return () => { active = false; };
   }, []);
-  const handlePhoneChange = (val) => {
-    setPhone(val);
+  const triggerCustomerSearch = (val, fieldName) => {
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     const clean = val.trim().replace(/[,()%_\\]/g, '');
     if (clean.length >= 2) {
+      setActiveSearchField(fieldName);
       searchTimeoutRef.current = setTimeout(async () => {
-        const { data } = await supabase
-          .from('customers')
-          .select('*')
-          .or(`phone.ilike.%${clean}%,name.ilike.%${clean}%,address.ilike.%${clean}%`)
-          .limit(10);
-        setCustomerSuggestions(data || []);
-        setActiveSearchField('phone');
-      }, 300);
+        try {
+          const { data, error } = await supabase
+            .from('customers')
+            .select('id, name, phone, address')
+            .or(`name.ilike.%${clean}%,phone.ilike.%${clean}%,address.ilike.%${clean}%`)
+            .limit(10);
+          if (!error && data) {
+            setCustomerSuggestions(data);
+          } else {
+            setCustomerSuggestions([]);
+          }
+        } catch {
+          setCustomerSuggestions([]);
+        }
+      }, 150);
     } else {
       setCustomerSuggestions([]);
       setActiveSearchField('');
     }
+  };
+
+  const handlePhoneChange = (val) => {
+    setPhone(val);
+    triggerCustomerSearch(val, 'phone');
   };
 
   const handleNameChange = (val) => {
     setName(val);
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    const clean = val.trim().replace(/[,()%_\\]/g, '');
-    if (clean.length >= 2) {
-      searchTimeoutRef.current = setTimeout(async () => {
-        const { data } = await supabase
-          .from('customers')
-          .select('*')
-          .or(`name.ilike.%${clean}%,phone.ilike.%${clean}%,address.ilike.%${clean}%`)
-          .limit(10);
-        setCustomerSuggestions(data || []);
-        setActiveSearchField('name');
-      }, 300);
-    } else {
-      setCustomerSuggestions([]);
-      setActiveSearchField('');
-    }
+    triggerCustomerSearch(val, 'name');
   };
 
   const handleAddressChange = (val) => {
     setAddress(val);
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    const clean = val.trim().replace(/[,()%_\\]/g, '');
-    if (clean.length >= 2) {
-      searchTimeoutRef.current = setTimeout(async () => {
-        const { data } = await supabase
-          .from('customers')
-          .select('*')
-          .or(`address.ilike.%${clean}%,name.ilike.%${clean}%,phone.ilike.%${clean}%`)
-          .limit(10);
-        setCustomerSuggestions(data || []);
-        setActiveSearchField('address');
-      }, 300);
-    } else {
-      setCustomerSuggestions([]);
-      setActiveSearchField('');
-    }
+    triggerCustomerSearch(val, 'address');
   };
 
   const selectCustomer = (cust) => {
@@ -174,113 +164,112 @@ const FalseBilling = () => {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-4 space-y-6">
-                    <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4">
-                      {/* ১. নাম */}
-                      <div className="relative">
-                        <input 
-                          type="text" 
-                          placeholder="নাম" 
-                          value={name} 
-                          onChange={e => handleNameChange(e.target.value)} 
-                          onFocus={() => { if (name.trim().length >= 2) handleNameChange(name); }}
-                          onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
-                          className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
-                        />
-                        {activeSearchField === 'name' && customerSuggestions.length > 0 && (
-                          <div className="absolute top-full left-0 w-full z-[100] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
-                            {customerSuggestions.map(c => (
-                              <div 
-                                key={c.id} 
-                                onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
-                                onClick={() => selectCustomer(c)} 
-                                className="p-3 border-b border-slate-100 hover:bg-orange-50 cursor-pointer text-xs text-slate-800 transition-colors"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
-                                  {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
-                                </div>
-                                {c.address && (
-                                  <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
-                                    📍 {c.address}
+                    <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4 relative z-30">
+                      <div ref={customerBoxRef} className="space-y-4">
+                        {/* ১. নাম */}
+                        <div className={`relative ${activeSearchField === 'name' ? 'z-40' : 'z-20'}`}>
+                          <input 
+                            type="text" 
+                            placeholder="নাম" 
+                            value={name} 
+                            onChange={e => handleNameChange(e.target.value)} 
+                            onFocus={() => { if (name.trim().length >= 2) triggerCustomerSearch(name, 'name'); }}
+                            className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
+                          />
+                          {activeSearchField === 'name' && customerSuggestions.length > 0 && (
+                            <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto mt-1 divide-y divide-slate-100">
+                              {customerSuggestions.map(c => (
+                                <div 
+                                  key={c.id} 
+                                  onPointerDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                  onClick={(e) => { e.preventDefault(); selectCustomer(c); }} 
+                                  className="p-3 hover:bg-orange-50 active:bg-orange-100 cursor-pointer text-xs text-slate-800 transition-colors bg-white select-none text-left"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                    {c.phone && <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">📞 {c.phone}</span>}
                                   </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                                  {c.address && (
+                                    <div className="text-[11px] text-slate-500 font-normal truncate mt-1 flex items-center gap-1">
+                                      <span>📍</span> <span>{c.address}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
-                      {/* ২. ঠিকানা */}
-                      <div className="relative">
-                        <input 
-                          type="text" 
-                          placeholder="ঠিকানা" 
-                          value={address} 
-                          onChange={e => handleAddressChange(e.target.value)} 
-                          onFocus={() => { if (address.trim().length >= 2) handleAddressChange(address); }}
-                          onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
-                          className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
-                        />
-                        {activeSearchField === 'address' && customerSuggestions.length > 0 && (
-                          <div className="absolute top-full left-0 w-full z-[100] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
-                            {customerSuggestions.map(c => (
-                              <div 
-                                key={c.id} 
-                                onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
-                                onClick={() => selectCustomer(c)} 
-                                className="p-3 border-b border-slate-100 hover:bg-orange-50 cursor-pointer text-xs text-slate-800 transition-colors"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
-                                  {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
-                                </div>
-                                {c.address && (
-                                  <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
-                                    📍 {c.address}
+                        {/* ২. ঠিকানা */}
+                        <div className={`relative ${activeSearchField === 'address' ? 'z-40' : 'z-10'}`}>
+                          <input 
+                            type="text" 
+                            placeholder="ঠিকানা" 
+                            value={address} 
+                            onChange={e => handleAddressChange(e.target.value)} 
+                            onFocus={() => { if (address.trim().length >= 2) triggerCustomerSearch(address, 'address'); }}
+                            className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
+                          />
+                          {activeSearchField === 'address' && customerSuggestions.length > 0 && (
+                            <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto mt-1 divide-y divide-slate-100">
+                              {customerSuggestions.map(c => (
+                                <div 
+                                  key={c.id} 
+                                  onPointerDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                  onClick={(e) => { e.preventDefault(); selectCustomer(c); }} 
+                                  className="p-3 hover:bg-orange-50 active:bg-orange-100 cursor-pointer text-xs text-slate-800 transition-colors bg-white select-none text-left"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                    {c.phone && <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">📞 {c.phone}</span>}
                                   </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                                  {c.address && (
+                                    <div className="text-[11px] text-slate-500 font-normal truncate mt-1 flex items-center gap-1">
+                                      <span>📍</span> <span>{c.address}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
-                      {/* ৩. মোবাইল নম্বর (৩য় স্থানে) */}
-                      <div className="relative">
-                        <input 
-                          type="text" 
-                          placeholder="মোবাইল" 
-                          value={phone} 
-                          onChange={e => handlePhoneChange(e.target.value)} 
-                          onFocus={() => { if (phone.trim().length >= 2) handlePhoneChange(phone); }}
-                          onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
-                          className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
-                        />
-                        {activeSearchField === 'phone' && customerSuggestions.length > 0 && (
-                          <div className="absolute top-full left-0 w-full z-[100] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
-                            {customerSuggestions.map(c => (
-                              <div 
-                                key={c.id} 
-                                onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
-                                onClick={() => selectCustomer(c)} 
-                                className="p-3 border-b border-slate-100 hover:bg-orange-50 cursor-pointer text-xs text-slate-800 transition-colors"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
-                                  {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
-                                </div>
-                                {c.address && (
-                                  <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
-                                    📍 {c.address}
+                        {/* ৩. মোবাইল নম্বর (৩য় স্থানে) */}
+                        <div className={`relative ${activeSearchField === 'phone' ? 'z-40' : 'z-0'}`}>
+                          <input 
+                            type="text" 
+                            placeholder="মোবাইল" 
+                            value={phone} 
+                            onChange={e => handlePhoneChange(e.target.value)} 
+                            onFocus={() => { if (phone.trim().length >= 2) triggerCustomerSearch(phone, 'phone'); }}
+                            className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-orange-500 text-slate-800" 
+                          />
+                          {activeSearchField === 'phone' && customerSuggestions.length > 0 && (
+                            <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto mt-1 divide-y divide-slate-100">
+                              {customerSuggestions.map(c => (
+                                <div 
+                                  key={c.id} 
+                                  onPointerDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                  onClick={(e) => { e.preventDefault(); selectCustomer(c); }} 
+                                  className="p-3 hover:bg-orange-50 active:bg-orange-100 cursor-pointer text-xs text-slate-800 transition-colors bg-white select-none text-left"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                    {c.phone && <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">📞 {c.phone}</span>}
                                   </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                                  {c.address && (
+                                    <div className="text-[11px] text-slate-500 font-normal truncate mt-1 flex items-center gap-1">
+                                      <span>📍</span> <span>{c.address}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-          <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4">
+          <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4 relative z-10">
             <div className="flex justify-between items-center border-b pb-2 mb-2">
               <span className="text-xs font-black text-slate-400 uppercase tracking-widest">প্রোডাক্ট নির্বাচন</span>
               <button 
