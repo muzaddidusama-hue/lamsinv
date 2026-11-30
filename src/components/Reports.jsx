@@ -1125,13 +1125,19 @@ const checkIsTransfer = (val) => {
       </nav>
 
       <div className="min-w-0 space-y-4">
-      {reportType !== 'brand' && <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-end">
-        <div className="flex-1 w-full grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">From Date</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-cyan-600" /></div>
-          <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">To Date</label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-cyan-600" /></div>
+      {reportType !== 'brand' && <div className="w-full min-w-0 bg-white p-4 md:p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-4">
+        <div className="min-w-0">
+          <div className="mb-3">
+            <h2 className="text-base font-black text-slate-800">রিপোর্টের তারিখের সীমা</h2>
+            <p className="text-xs text-slate-500 mt-1">যে সময়ের রিপোর্ট দেখতে চান, শুরু ও শেষের তারিখ দিন।</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
+            <div className="min-w-0"><label className="text-xs font-bold text-slate-600 mb-1.5 block">শুরুর তারিখ <span className="text-slate-400 font-medium">(From)</span></label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="block w-full min-w-0 max-w-full p-3 text-base bg-white border border-slate-300 rounded-xl font-bold text-slate-800 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /></div>
+            <div className="min-w-0"><label className="text-xs font-bold text-slate-600 mb-1.5 block">শেষের তারিখ <span className="text-slate-400 font-medium">(To)</span></label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="block w-full min-w-0 max-w-full p-3 text-base bg-white border border-slate-300 rounded-xl font-bold text-slate-800 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /></div>
+          </div>
         </div>
-        <button onClick={generateReport} disabled={loading} className="bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+          <button onClick={generateReport} disabled={loading} className="w-full sm:w-auto bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>
           <button onClick={downloadReportPDF} disabled={pdfLoading} className="bg-slate-900 hover:bg-orange-600 text-white px-6 py-3 rounded-lg font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md active:scale-95">
             {pdfLoading ? 'প্রিন্ট ফাইল রেডি হচ্ছে...' : '📥 Download Formal PDF'}
           </button>
