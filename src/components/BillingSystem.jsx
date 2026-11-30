@@ -244,9 +244,14 @@ const handleGlobalShortcuts = (e) => {
   const handlePhoneChange = (val) => {
     setPhone(val);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    if (val.length >= 2) {
+    const clean = val.trim().replace(/[,()%_\\]/g, '');
+    if (clean.length >= 2) {
       searchTimeoutRef.current = setTimeout(async () => {
-        const { data } = await supabase.from('customers').select('*').ilike('phone', `%${val}%`).limit(10);
+        const { data } = await supabase
+          .from('customers')
+          .select('*')
+          .or(`phone.ilike.%${clean}%,name.ilike.%${clean}%,address.ilike.%${clean}%`)
+          .limit(10);
         setCustomerSuggestions(data || []);
         setActiveSearchField('phone');
       }, 300);
@@ -259,9 +264,14 @@ const handleGlobalShortcuts = (e) => {
   const handleNameChange = (val) => {
     setName(val);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    if (val.length >= 2) {
+    const clean = val.trim().replace(/[,()%_\\]/g, '');
+    if (clean.length >= 2) {
       searchTimeoutRef.current = setTimeout(async () => {
-        const { data } = await supabase.from('customers').select('*').ilike('name', `%${val}%`).limit(10);
+        const { data } = await supabase
+          .from('customers')
+          .select('*')
+          .or(`name.ilike.%${clean}%,phone.ilike.%${clean}%,address.ilike.%${clean}%`)
+          .limit(10);
         setCustomerSuggestions(data || []);
         setActiveSearchField('name');
       }, 300);
@@ -271,10 +281,30 @@ const handleGlobalShortcuts = (e) => {
     }
   };
 
+  const handleAddressChange = (val) => {
+    setAddress(val);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    const clean = val.trim().replace(/[,()%_\\]/g, '');
+    if (clean.length >= 2) {
+      searchTimeoutRef.current = setTimeout(async () => {
+        const { data } = await supabase
+          .from('customers')
+          .select('*')
+          .or(`address.ilike.%${clean}%,name.ilike.%${clean}%,phone.ilike.%${clean}%`)
+          .limit(10);
+        setCustomerSuggestions(data || []);
+        setActiveSearchField('address');
+      }, 300);
+    } else {
+      setCustomerSuggestions([]);
+      setActiveSearchField('');
+    }
+  };
+
   const selectCustomer = (cust) => {
-    setPhone(cust.phone || ''); 
     setName(cust.name || ''); 
     setAddress(cust.address || '');
+    setPhone(cust.phone || ''); 
     setCustomerSuggestions([]); 
     setActiveSearchField('');
   };
@@ -622,47 +652,110 @@ const handleQuickBillConfirm = async () => {
                 </div>
               ) : (
                                 <div className="space-y-4">
+                                  {/* ১. গ্রাহকের নাম */}
                                   <div className="relative">
                                     <input 
                                       type="text" 
                                       placeholder="নাম" 
                                       value={name} 
                                       onChange={e => handleNameChange(e.target.value)} 
-                                      onBlur={() => setTimeout(() => setActiveSearchField(''), 200)}
+                                      onFocus={() => { if (name.trim().length >= 2) handleNameChange(name); }}
+                                      onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
                                       className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-600 text-slate-800" 
                                     />
                                     {activeSearchField === 'name' && customerSuggestions.length > 0 && (
-                                      <div className="absolute top-full left-0 w-full z-50 bg-white border rounded-xl shadow-xl overflow-hidden max-h-40 overflow-y-auto">
+                                      <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
                                         {customerSuggestions.map(c => (
-                                          <div key={c.id} onClick={() => selectCustomer(c)} className="p-3 border-b hover:bg-red-50 cursor-pointer font-bold text-xs text-slate-800">
-                                            {c.name} {c.phone ? `- ${c.phone}` : ''}
+                                          <div 
+                                            key={c.id} 
+                                            onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                            onClick={() => selectCustomer(c)} 
+                                            className="p-3 border-b border-slate-100 hover:bg-red-50 cursor-pointer text-xs text-slate-800 transition-colors"
+                                          >
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                              {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
+                                            </div>
+                                            {c.address && (
+                                              <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                                                📍 {c.address}
+                                              </div>
+                                            )}
                                           </div>
                                         ))}
                                       </div>
                                     )}
                                   </div>
 
+                                  {/* ২. ঠিকানা */}
+                                  <div className="relative">
+                                    <input 
+                                      type="text" 
+                                      placeholder="ঠিকানা" 
+                                      value={address} 
+                                      onChange={e => handleAddressChange(e.target.value)} 
+                                      onFocus={() => { if (address.trim().length >= 2) handleAddressChange(address); }}
+                                      onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
+                                      className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-600 text-slate-800" 
+                                    />
+                                    {activeSearchField === 'address' && customerSuggestions.length > 0 && (
+                                      <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
+                                        {customerSuggestions.map(c => (
+                                          <div 
+                                            key={c.id} 
+                                            onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                            onClick={() => selectCustomer(c)} 
+                                            className="p-3 border-b border-slate-100 hover:bg-red-50 cursor-pointer text-xs text-slate-800 transition-colors"
+                                          >
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                              {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
+                                            </div>
+                                            {c.address && (
+                                              <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                                                📍 {c.address}
+                                              </div>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* ৩. মোবাইল নম্বর (৩য় স্থানে) */}
                                   <div className="relative">
                                     <input 
                                       type="text" 
                                       placeholder="মোবাইল" 
                                       value={phone} 
                                       onChange={e => handlePhoneChange(e.target.value)} 
-                                      onBlur={() => setTimeout(() => setActiveSearchField(''), 200)}
+                                      onFocus={() => { if (phone.trim().length >= 2) handlePhoneChange(phone); }}
+                                      onBlur={() => setTimeout(() => setActiveSearchField(''), 250)}
                                       className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-600 text-slate-800" 
                                     />
                                     {activeSearchField === 'phone' && customerSuggestions.length > 0 && (
-                                      <div className="absolute top-full left-0 w-full z-50 bg-white border rounded-xl shadow-xl overflow-hidden max-h-40 overflow-y-auto">
+                                      <div className="absolute top-full left-0 w-full z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto mt-1">
                                         {customerSuggestions.map(c => (
-                                          <div key={c.id} onClick={() => selectCustomer(c)} className="p-3 border-b hover:bg-red-50 cursor-pointer font-bold text-xs text-slate-800">
-                                            {c.name} {c.phone ? `- ${c.phone}` : ''}
+                                          <div 
+                                            key={c.id} 
+                                            onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                                            onClick={() => selectCustomer(c)} 
+                                            className="p-3 border-b border-slate-100 hover:bg-red-50 cursor-pointer text-xs text-slate-800 transition-colors"
+                                          >
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="font-bold text-slate-900">{c.name || 'নাম নেই'}</span>
+                                              {c.phone && <span className="text-[11px] font-semibold text-slate-500">📞 {c.phone}</span>}
+                                            </div>
+                                            {c.address && (
+                                              <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                                                📍 {c.address}
+                                              </div>
+                                            )}
                                           </div>
                                         ))}
                                       </div>
                                     )}
                                   </div>
-                
-                                  <input type="text" placeholder="ঠিকানা" value={address} onChange={e=>setAddress(e.target.value)} className="w-full p-3 bg-slate-50 border rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-600 text-slate-800" />
                                 </div>
              )}
           </div>
