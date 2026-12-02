@@ -8,6 +8,7 @@ import telegramRouter from '../routes/telegram.js';
 import whatsappRouter from '../routes/whatsapp.js';
 import authRouter, { authenticateEmployee } from '../routes/auth.js';
 import adminUsersRouter from '../routes/adminUsers.js';
+import customerSearchRouter from '../routes/customerSearch.js';
 
 dotenv.config();
 
@@ -27,6 +28,7 @@ const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 // 1. Authentication and employee management routes
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminUsersRouter);
+app.use('/api/customers', customerSearchRouter);
 
 app.get('/api/query', authenticateEmployee, async (req, res) => {
   const targetUrl = req.query.url;

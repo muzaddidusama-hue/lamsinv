@@ -11,6 +11,7 @@ import telegramRouter from './routes/telegram.js';
 import whatsappRouter from './routes/whatsapp.js';
 import authRouter, { authenticateEmployee } from './routes/auth.js';
 import adminUsersRouter from './routes/adminUsers.js';
+import customerSearchRouter from './routes/customerSearch.js';
 
 dotenv.config();
 
@@ -84,6 +85,7 @@ const REDIS_CACHE_TTL = 300;
 // 2. Authentication and employee management routes
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminUsersRouter);
+app.use('/api/customers', customerSearchRouter);
 
 // 3. GET API Query Caching Endpoint
 app.get('/api/query', authenticateEmployee, async (req, res) => {

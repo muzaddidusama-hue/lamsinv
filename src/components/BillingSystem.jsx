@@ -128,6 +128,7 @@ const getTodayFormatted = () => {
     const [manualBillNo, setManualBillNo] = useState('');
     const [billGenerated, setBillGenerated] = useState(false);
   const searchTimeoutRef = useRef(null);
+  const customerSearchRequestRef = useRef(0);
   const customerBoxRef = useRef(null);
   const generateChallanRef = useRef(null);
 
@@ -140,6 +141,7 @@ const getTodayFormatted = () => {
     document.addEventListener('pointerdown', handlePointerDownOutside);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDownOutside);
+      customerSearchRequestRef.current += 1;
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
   }, []);
@@ -251,23 +253,23 @@ const handleGlobalShortcuts = (e) => {
 
   const triggerCustomerSearch = (val, fieldName) => {
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    const requestId = ++customerSearchRequestRef.current;
     const clean = val.trim().replace(/[,()%_\\]/g, '');
     if (clean.length >= 2) {
       setActiveSearchField(fieldName);
       searchTimeoutRef.current = setTimeout(async () => {
         try {
-          const { data, error } = await supabase
-            .from('customers')
-            .select('id, name, phone, address')
-            .or(`name.ilike.%${clean}%,phone.ilike.%${clean}%,address.ilike.%${clean}%`)
-            .limit(10);
-          if (!error && data) {
-            setCustomerSuggestions(data);
-          } else {
-            setCustomerSuggestions([]);
-          }
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session?.access_token) return;
+          const params = new URLSearchParams({ field: fieldName, q: clean });
+          const response = await fetch(`/api/customers/search?${params}`, {
+            headers: { Authorization: `Bearer ${session.access_token}` }
+          });
+          if (!response.ok) throw new Error(`Customer search failed (${response.status}).`);
+          const { customers = [] } = await response.json();
+          if (requestId === customerSearchRequestRef.current) setCustomerSuggestions(customers);
         } catch {
-          setCustomerSuggestions([]);
+          if (requestId === customerSearchRequestRef.current) setCustomerSuggestions([]);
         }
       }, 150);
     } else {
@@ -292,6 +294,8 @@ const handleGlobalShortcuts = (e) => {
   };
 
   const selectCustomer = (cust) => {
+    customerSearchRequestRef.current += 1;
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     setName(cust.name || ''); 
     setAddress(cust.address || '');
     setPhone(cust.phone || ''); 
