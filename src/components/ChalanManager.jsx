@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { printChallan } from '../utils/printChalan';
 import { printBill } from '../utils/printBill';
+import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
 
 const ChalanManager = () => {
   const location = useLocation();
@@ -120,6 +121,7 @@ const ChalanManager = () => {
         .eq('id', chalan.id);
 
       if (error) throw error;
+      notifyOrderUpdateSms(chalan.id);
 
       // 🔴 inv_sl টেবিলে বিল নম্বর সিঙ্ক করা
       if (chalan.chalan_no) {

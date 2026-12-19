@@ -6,7 +6,6 @@ import { supabase } from '../supabaseClient';
  */
 export function subscribeToDatabaseChanges(channelName, tables, onChange, debounceMs = 350) {
   let timer = null;
-  let hasConnected = false;
 
   const scheduleChange = () => {
     if (timer) clearTimeout(timer);
@@ -23,13 +22,7 @@ export function subscribeToDatabaseChanges(channelName, tables, onChange, deboun
     channel = channel.on('postgres_changes', config, scheduleChange);
   }
 
-  channel.subscribe((status) => {
-    // A fresh snapshot after reconnect heals updates missed while offline.
-    if (status === 'SUBSCRIBED') {
-      if (hasConnected) scheduleChange();
-      hasConnected = true;
-    }
-  });
+  channel.subscribe();
 
   return () => {
     if (timer) clearTimeout(timer);

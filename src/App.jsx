@@ -24,6 +24,8 @@ const LabelPrint = lazy(() => import('./components/LabelPrint'));
 const BrokenManager = lazy(() => import('./components/BrokenManager'));
 const ResellerOfferPublic = lazy(() => import('./components/ResellerOfferPublic'));
 const ResellerOfferAdmin = lazy(() => import('./components/ResellerOfferAdmin'));
+const CustomerDashboard = lazy(() => import('./components/CustomerDashboard'));
+const LoyaltyAdmin = lazy(() => import('./components/LoyaltyAdmin'));
 const InverterErrorCodes = lazy(() => import('./components/InverterErrorCodes'));
 const SolarCal = lazy(() => import('./components/SolarCal'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
@@ -113,6 +115,7 @@ function App() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [authIssue, setAuthIssue] = useState('');
   const authIssueRef = useRef('');
+  const verifiedUserIdRef = useRef('');
 
   // 🔴 পাসওয়ার্ড রিকভারি স্টেট
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -122,10 +125,11 @@ function App() {
   useEffect(() => {
     let latestRequest = 0;
     let mounted = true;
-    const loadEmployeeProfile = async (session) => {
+    const loadEmployeeProfile = async (session, { background = false } = {}) => {
       const requestId = ++latestRequest;
       if (!session?.access_token) {
         if (!mounted) return;
+        verifiedUserIdRef.current = '';
         setIsAdmin(false);
         setUserRole('Staff');
         setUserName('');
@@ -134,7 +138,11 @@ function App() {
         return;
       }
 
-      setLoadingSession(true);
+      const userId = session.user?.id || '';
+      const alreadyVerifiedSameUser = Boolean(userId && verifiedUserIdRef.current === userId);
+      if (!background && !alreadyVerifiedSameUser) {
+        setLoadingSession(true);
+      }
       try {
         const response = await fetch('/api/auth/profile', {
           headers: { Authorization: `Bearer ${session.access_token}` }
@@ -152,12 +160,14 @@ function App() {
         if (!mounted || requestId !== latestRequest) return;
         authIssueRef.current = '';
         setAuthIssue('');
+        verifiedUserIdRef.current = session.user?.id || '';
         setUserRole(data.profile.role || 'Staff');
         setUserName(data.profile.name || 'Employee');
         setIsAdmin(true);
       } catch (error) {
         if (!mounted || requestId !== latestRequest) return;
         console.error('Employee profile validation failed:', error);
+        verifiedUserIdRef.current = '';
         authIssueRef.current = error.message || 'কর্মী অ্যাক্সেস যাচাই করা যায়নি।';
         setAuthIssue(authIssueRef.current);
         setIsAdmin(false);
@@ -175,6 +185,15 @@ function App() {
       // পাসওয়ার্ড রিকভারি ইভেন্ট ধরা
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true);
+      }
+
+      // টোকেন রিফ্রেশ বা একই ইউজার ট্যাব সুইচ করে ফিরলে পেজ রিলোড/আনমাউন্ট না করে ব্যাকগ্রাউন্ডে যাচাই হবে
+      if (event === 'TOKEN_REFRESHED') {
+        return;
+      }
+      if (event === 'SIGNED_IN' && session?.user?.id && verifiedUserIdRef.current === session.user.id) {
+        void loadEmployeeProfile(session, { background: true });
+        return;
       }
 
       void loadEmployeeProfile(session);
@@ -251,6 +270,16 @@ function App() {
         <Routes>
           {/* Public Page Route */}
           <Route path="/" element={<PublicCatalogWrapper isAdmin={isAdmin} loadingSession={loadingSession} />} />
+          <Route path="/customer" element={
+            <Suspense fallback={
+              <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4 text-slate-700">
+                <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-[#ea3838] animate-spin"></div>
+                <p className="text-slate-400 font-bold tracking-widest text-xs uppercase animate-pulse">Loading Customer Portal...</p>
+              </div>
+            }>
+              <CustomerDashboard />
+            </Suspense>
+          } />
           <Route path="/reseller-offer" element={<ResellerOfferPublic />} />
           <Route path="/error-codes" element={
             <Suspense fallback={
@@ -352,6 +381,11 @@ function App() {
             <Route path="/reseller-offer-admin" element={
               <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
                 <ResellerOfferAdmin />
+              </RoleRoute>
+            } />
+            <Route path="/loyalty-admin" element={
+              <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
+                <LoyaltyAdmin />
               </RoleRoute>
             } />
             <Route path="/user-management" element={

@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { printBill } from '../utils/printBill';
 import { saveInvoiceSerialsToInvSl } from '../utils/inverterUtils';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
+import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
 // Custom Aesthetic Date Picker with deep calendar icon and dd/mm/yy format
 const CustomDatePicker = ({ value, onChange }) => {
   const hiddenInputRef = React.useRef(null);
@@ -446,6 +447,7 @@ const addToCart = () => {
       });
 
       setGeneratedData({ chalan: chalanData, customer: customerData, items: itemsForPrint });
+      notifyOrderUpdateSms(chalanData.id);
       setShowSuccessModal(true);
       setCart([]); setPhone(''); setName(''); setAddress(''); setIsManualBill(true); setManualBillNo(''); setPaymentMethod('Bank'); setManualDate(new Date().toISOString());
       fetchAvailableProducts();

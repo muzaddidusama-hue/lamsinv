@@ -9,6 +9,8 @@ import whatsappRouter from '../routes/whatsapp.js';
 import authRouter, { authenticateEmployee } from '../routes/auth.js';
 import adminUsersRouter from '../routes/adminUsers.js';
 import customerSearchRouter from '../routes/customerSearch.js';
+import customerPortalRouter from '../routes/customerPortal.js';
+import loyaltyAdminRouter from '../routes/loyaltyAdmin.js';
 
 dotenv.config();
 
@@ -25,10 +27,12 @@ app.use(express.json({ limit: '10mb', verify: (req, res, buffer) => { req.rawBod
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
-// 1. Authentication and employee management routes
+// 1. Authentication, customer portal, and employee management routes
 app.use('/api/auth', authRouter);
+app.use('/api/admin/loyalty', loyaltyAdminRouter);
 app.use('/api/admin', adminUsersRouter);
 app.use('/api/customers', customerSearchRouter);
+app.use('/api/customer', customerPortalRouter);
 
 app.get('/api/query', authenticateEmployee, async (req, res) => {
   const targetUrl = req.query.url;

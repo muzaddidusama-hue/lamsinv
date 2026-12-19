@@ -977,10 +977,17 @@ const PublicCatalog = ({ onAdminClick }) => {
           </nav>
 
           {/* Portal Access */}
-          <div className="hidden sm:flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button 
+              onClick={() => navigate('/customer')}
+              className="bg-[#ea3838] hover:bg-red-700 text-white px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-black text-[11px] sm:text-xs uppercase tracking-wider transition-all duration-300 shadow-md shadow-red-500/20 active:scale-95 flex items-center gap-1.5"
+            >
+              <span>🎁</span>
+              <span>Customer Login</span>
+            </button>
             <button 
               onClick={onAdminClick}
-              className="bg-white/70 border border-white hover:border-[#00a3c7] text-slate-700 hover:text-[#007f9b] px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider transition-all duration-300 shadow-sm active:scale-95 flex items-center gap-2"
+              className="hidden sm:flex bg-white/70 border border-white hover:border-[#00a3c7] text-slate-700 hover:text-[#007f9b] px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider transition-all duration-300 shadow-sm active:scale-95 items-center gap-2"
             >
               <div className="w-4 h-4 rounded-full border-2 border-current flex items-center justify-center text-[8px] font-black">👤</div>
               Login
@@ -1913,6 +1920,7 @@ const PublicCatalog = ({ onAdminClick }) => {
             <button onClick={() => navigate('/error-codes')} className="hover:text-white transition-colors cursor-pointer">Error Guide</button>
             <button onClick={() => navigate('/privacy-policy')} className="hover:text-white transition-colors cursor-pointer">Privacy Policy</button>
             <button onClick={() => navigate('/terms-of-service')} className="hover:text-white transition-colors cursor-pointer">Terms</button>
+            <button onClick={() => navigate('/customer')} className="hover:text-white transition-colors cursor-pointer">Customer Login</button>
             <button onClick={onAdminClick} className="hover:text-white transition-colors text-[#ea3838] cursor-pointer">Portal</button>
           </div>
 

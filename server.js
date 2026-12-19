@@ -12,6 +12,8 @@ import whatsappRouter from './routes/whatsapp.js';
 import authRouter, { authenticateEmployee } from './routes/auth.js';
 import adminUsersRouter from './routes/adminUsers.js';
 import customerSearchRouter from './routes/customerSearch.js';
+import customerPortalRouter from './routes/customerPortal.js';
+import loyaltyAdminRouter from './routes/loyaltyAdmin.js';
 
 dotenv.config();
 
@@ -208,10 +210,12 @@ app.post('/api/invalidate', authenticateEmployee, async (req, res) => {
   }
 });
 
-// 4. Notification & Telegram Routes
+// 4. Notification, Telegram, Customer Portal & Loyalty Routes
 app.use('/api/notify', notificationRouter);
 app.use('/api/telegram', telegramRouter);
 app.use('/api/whatsapp', whatsappRouter);
+app.use('/api/customer', customerPortalRouter);
+app.use('/api/admin/loyalty', loyaltyAdminRouter);
 
 // 5. Production Static File Serving
 // In production mode, serve built Vite React files

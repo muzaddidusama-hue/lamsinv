@@ -238,6 +238,7 @@ const AdminPanel = ({ onLogout, currentUserRole, currentUserName, children }) =>
     { id: 'reports', label: 'রিপোর্ট ও খতিয়ান', path: '/reports', icon: <ReportsIcon />, isDropdown: false },
     { id: 'solar_calculator', label: 'সোলার ক্যালকুলেটর', path: '/solarcal', icon: <SolarCalIcon />, isDropdown: false, isHighlighted: true },
     { id: 'error_codes', label: 'ইনভার্টার এরর কোড গাইড', path: '/error-codes', icon: <ErrorGuideIcon />, isDropdown: false },
+    { id: 'loyalty_admin', label: 'কাস্টমার পয়েন্ট ও রিওয়ার্ড', path: '/loyalty-admin', icon: <SettingsIcon />, isDropdown: false },
     { id: 'reseller_offer_admin', label: 'রিসেলার অফার', path: '/reseller-offer-admin', icon: <SettingsIcon />, isDropdown: false },
     { id: 'user_management', label: 'ইউজার ম্যানেজমেন্ট', path: '/user-management', icon: <UserIcon />, isDropdown: false },
     { id: 'frontend_custom', label: 'পাবলিক পেজ এডিট', path: '/frontend-custom', icon: <SettingsIcon />, isDropdown: false },

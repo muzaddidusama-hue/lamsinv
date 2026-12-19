@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient';
 import { printChallan } from '../utils/printChalan';
 import { printBill } from '../utils/printBill';
 import { downloadPDF } from '../utils/pdfGenerator';
+import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
 
 const BillManager = () => {
   const location = useLocation();
@@ -170,6 +171,9 @@ const BillManager = () => {
         .eq('id', editForm.id);
 
       if (error) throw error;
+      if (['paid', 'completed'].includes(String(editForm.status || '').toLowerCase())) {
+        notifyOrderUpdateSms(editForm.id);
+      }
       
       alert('✅ আপডেট সফল হয়েছে!');
       setIsEditModalOpen(false);

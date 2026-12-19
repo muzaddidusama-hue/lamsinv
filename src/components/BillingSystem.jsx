@@ -6,6 +6,7 @@ import { downloadPDF } from '../utils/pdfGenerator';
 import { logAction } from '../utils/logger';
 import { saveInvoiceSerialsToInvSl } from '../utils/inverterUtils';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
+import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
 // Custom Aesthetic Date Picker with deep calendar icon and dd/mm/yy format
 const CustomDatePicker = ({ value, onChange }) => {
   const hiddenInputRef = React.useRef(null);
@@ -513,6 +514,10 @@ const addToCart = () => {
       });
 
       if (isDirectPaidBill) {
+        notifyOrderUpdateSms(chalanData.id);
+      }
+
+      if (isDirectPaidBill) {
         await logAction("Bill Created", `Bill No: ${finalBillNo} created. Payment: ${paymentMethod}. Total: ${chalanData.total_amount} Tk`);
         setBillGenerated(true);
       } else {
@@ -566,6 +571,7 @@ const handleQuickBillConfirm = async () => {
       });
       
       await logAction("Bill Created", `Bill No: ${finalBillNo} created. Payment: ${paymentMethod}. Total: ${generatedData.chalan.total_amount} Tk`);
+      notifyOrderUpdateSms(generatedData.chalan.id);
       
       alert(`✅ বিল তৈরি হয়েছে! নং: ${finalBillNo}`);
       
