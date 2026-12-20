@@ -177,8 +177,10 @@ export async function findCustomerDataByPhone(supabaseAdmin, rawPhone) {
 
   if (chalanError) throw chalanError;
 
+  const isTruthy = (val) => val === true || String(val || '').toLowerCase() === 'true';
+
   const chalans = (chalanRows || []).filter((ch) => {
-    if (ch.is_in_house) return false;
+    if (isTruthy(ch.is_in_house)) return false;
     if (customerIds.includes(ch.customer_id)) return true;
     const p = normalizeBdPhone(ch.phone);
     return p && p.local11 === local11;
@@ -225,7 +227,8 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
     const items = (ch.chalan_items || []).map((item) => {
       const qty = Number(item.quantity) || 0;
       const isInv = isInverterProduct(item.products);
-      const isEligible = isCounted && isAfterStartDate && !item.is_replace && isInv;
+      const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
+      const isEligible = isCounted && isAfterStartDate && !isRep && isInv;
       const itemPoints = isEligible ? qty * pointsPerInverter : 0;
 
       if (isEligible) {
@@ -241,7 +244,7 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
         quantity: qty,
         unitPrice: Number(item.unit_price) || 0,
         totalPrice: Number(item.total_price) || 0,
-        isReplace: Boolean(item.is_replace),
+        isReplace: isRep,
         isInverter: isInv,
         pointsEarned: itemPoints
       };
