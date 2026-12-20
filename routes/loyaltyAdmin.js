@@ -62,6 +62,188 @@ router.put('/settings', authenticateEmployee, requireRole('Admin', 'CEO'), async
   }
 });
 
+// List all customers with their loyalty points summary
+router.get('/customers', authenticateEmployee, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const [settings, customersRes, chalansRes, redemptionsRes] = await Promise.all([
+      getLoyaltySettings(req.supabaseAdmin),
+      req.supabaseAdmin.from('customers').select('id, name, phone, address, created_at').limit(5000),
+      req.supabaseAdmin
+        .from('chalans')
+        .select(`
+          id, chalan_no, bill_no, status, total_amount, customer_id, customer_name, phone, address, is_in_house, created_at,
+          chalan_items (id, product_id, quantity, unit_price, total_price, is_replace, products (id, name, model, category, watt, description))
+        `)
+        .eq('is_in_house', false)
+        .order('created_at', { ascending: false })
+        .limit(5000),
+      req.supabaseAdmin.from('customer_redemptions').select('*').limit(5000)
+    ]);
+
+    if (customersRes.error) throw customersRes.error;
+    if (chalansRes.error) throw chalansRes.error;
+
+    const customerById = new Map();
+    const groups = new Map();
+
+    const ensureGroup = (key, seed = {}) => {
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          name: seed.name || 'Customer',
+          phone: seed.phone || '',
+          address: seed.address || '',
+          chalans: [],
+          redemptions: []
+        });
+      }
+      const g = groups.get(key);
+      if ((!g.name || g.name === 'Customer' || g.name === 'Walk-in') && seed.name && seed.name !== 'Walk-in') {
+        g.name = seed.name;
+      }
+      if (!g.phone && seed.phone) g.phone = seed.phone;
+      if (!g.address && seed.address) g.address = seed.address;
+      return g;
+    };
+
+    for (const c of customersRes.data || []) {
+      customerById.set(c.id, c);
+      const norm = normalizeBdPhone(c.phone);
+      const key = norm ? norm.local11 : `raw:${String(c.phone || c.name || c.id).trim().toLowerCase()}`;
+      ensureGroup(key, {
+        name: c.name || 'Customer',
+        phone: norm ? norm.local11 : String(c.phone || '').trim(),
+        address: c.address || ''
+      });
+    }
+
+    for (const ch of chalansRes.data || []) {
+      const linkedCust = ch.customer_id ? customerById.get(ch.customer_id) : null;
+      const rawPhone = ch.phone || linkedCust?.phone || '';
+      const norm = normalizeBdPhone(rawPhone);
+      const key = norm
+        ? norm.local11
+        : `raw:${String(rawPhone || ch.customer_name || linkedCust?.name || ch.id).trim().toLowerCase()}`;
+      const g = ensureGroup(key, {
+        name: ch.customer_name || linkedCust?.name || 'Customer',
+        phone: norm ? norm.local11 : String(rawPhone || '').trim(),
+        address: ch.address || linkedCust?.address || ''
+      });
+      g.chalans.push(ch);
+    }
+
+    for (const r of redemptionsRes.data || []) {
+      const norm = normalizeBdPhone(r.customer_phone);
+      const key = norm ? norm.local11 : `raw:${String(r.customer_phone || '').trim().toLowerCase()}`;
+      const g = ensureGroup(key, {
+        name: r.customer_name || 'Customer',
+        phone: norm ? norm.local11 : String(r.customer_phone || '').trim()
+      });
+      g.redemptions.push(r);
+    }
+
+    let customers = [];
+    for (const g of groups.values()) {
+      const { summary } = computeLoyaltySummary(g.chalans, g.redemptions, settings);
+      customers.push({
+        key: g.key,
+        name: g.name,
+        phone: g.phone,
+        address: g.address,
+        completedOrdersCount: summary.completedOrdersCount,
+        totalInverters: summary.totalInverters,
+        totalSpentBdt: summary.totalSpentBdt,
+        totalEarnedPoints: summary.totalEarnedPoints,
+        redeemedPoints: summary.redeemedPoints,
+        availablePoints: summary.availablePoints,
+        availableCashBdt: summary.availableCashBdt,
+        currentTier: summary.currentTier
+      });
+    }
+
+    if (q) {
+      customers = customers.filter((c) =>
+        `${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(q)
+      );
+    }
+
+    customers.sort((a, b) =>
+      b.totalEarnedPoints - a.totalEarnedPoints ||
+      b.completedOrdersCount - a.completedOrdersCount ||
+      a.name.localeCompare(b.name)
+    );
+
+    return res.json({ customers, total: customers.length });
+  } catch (err) {
+    console.error('[Loyalty Customers GET Error]:', err.message);
+    return res.status(500).json({ error: 'কাস্টমার তালিকা লোড করা যায়নি।' });
+  }
+});
+
+// Get single customer purchase history & point history by phone
+router.get('/customers/:phone', authenticateEmployee, async (req, res) => {
+  try {
+    const rawPhone = decodeURIComponent(req.params.phone || '');
+    const phoneNorm = normalizeBdPhone(rawPhone);
+    if (!phoneNorm) {
+      return res.status(400).json({ error: 'এই কাস্টমারের বৈধ মোবাইল নম্বর নেই।' });
+    }
+
+    const [customerData, settings, redemptionsRes] = await Promise.all([
+      findCustomerDataByPhone(req.supabaseAdmin, phoneNorm.local11),
+      getLoyaltySettings(req.supabaseAdmin),
+      req.supabaseAdmin
+        .from('customer_redemptions')
+        .select('*')
+        .eq('customer_phone', phoneNorm.local11)
+        .order('created_at', { ascending: false })
+    ]);
+
+    if (!customerData?.exists) {
+      return res.status(404).json({ error: 'কাস্টমারের তথ্য পাওয়া যায়নি।' });
+    }
+
+    const redemptions = redemptionsRes.error ? [] : (redemptionsRes.data || []);
+    const { summary, purchases } = computeLoyaltySummary(customerData.chalans, redemptions, settings);
+
+    // Unified chronological point history (earnings from purchases + claims/redemptions)
+    const pointHistory = [
+      ...purchases
+        .filter((p) => p.pointsEarned > 0)
+        .map((p) => ({
+          id: `earn-${p.id}`,
+          type: 'earn',
+          date: p.createdAt,
+          title: p.billNo ? `বিল #${p.billNo}` : `চালান #${p.chalanNo}`,
+          subtitle: `${p.inverterCount} টি ইনভার্টার ক্রয়`,
+          points: p.pointsEarned,
+          status: p.status
+        })),
+      ...redemptions.map((r) => ({
+        id: `redeem-${r.id}`,
+        type: 'redeem',
+        date: r.created_at,
+        title: r.claim_type === 'cash' ? `ক্যাশ ক্লেইম (৳${Number(r.cash_amount).toLocaleString()})` : (r.package_title || 'প্যাকেজ ক্লেইম'),
+        subtitle: r.note || (r.claim_type === 'package' ? `${String(r.package_tier || '').toUpperCase()} প্যাকেজ` : 'পয়েন্ট রিডিম'),
+        points: -(Number(r.points_used) || 0),
+        status: r.status
+      }))
+    ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    return res.json({
+      customer: customerData.profile,
+      summary,
+      purchases,
+      redemptions,
+      pointHistory
+    });
+  } catch (err) {
+    console.error('[Loyalty Customer Detail GET Error]:', err.message);
+    return res.status(500).json({ error: 'কাস্টমারের বিস্তারিত লোড করা যায়নি।' });
+  }
+});
+
 // List customer redemptions
 router.get('/redemptions', authenticateEmployee, async (req, res) => {
   try {

@@ -1,19 +1,49 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { adminApiFetch } from '../utils/adminApi';
 
 const STATUS_BADGE = {
   pending: 'bg-amber-100 text-amber-800',
   approved: 'bg-blue-100 text-blue-800',
   completed: 'bg-emerald-100 text-emerald-800',
-  rejected: 'bg-rose-100 text-rose-800'
+  rejected: 'bg-rose-100 text-rose-800',
+  paid: 'bg-emerald-100 text-emerald-800',
+  hold: 'bg-amber-100 text-amber-800',
+  cancelled: 'bg-rose-100 text-rose-800'
+};
+
+const TIER_BADGE = {
+  starter: 'bg-slate-100 text-slate-600',
+  silver: 'bg-slate-200 text-slate-800',
+  gold: 'bg-amber-100 text-amber-800',
+  diamond: 'bg-cyan-100 text-cyan-800'
+};
+
+const formatDate = (iso) => {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  }).format(new Date(iso));
 };
 
 const LoyaltyAdmin = () => {
-  const [activeTab, setActiveTab] = useState('claims');
+  const [activeTab, setActiveTab] = useState('customers');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Customers list & search states
+  const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+
+  // Customer detail modal states
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailTab, setDetailTab] = useState('purchases');
 
   const [settings, setSettings] = useState({
     points_per_inverter: 100,
@@ -40,10 +70,12 @@ const LoyaltyAdmin = () => {
     setLoading(true);
     setError('');
     try {
-      const [settingsRes, claimsRes] = await Promise.all([
+      const [customersRes, settingsRes, claimsRes] = await Promise.all([
+        adminApiFetch('/loyalty/customers'),
         adminApiFetch('/loyalty/settings'),
         adminApiFetch(`/loyalty/redemptions${statusFilter ? `?status=${statusFilter}` : ''}`)
       ]);
+      setCustomers(customersRes.customers || []);
       if (settingsRes.settings) setSettings(settingsRes.settings);
       setRedemptions(claimsRes.redemptions || []);
     } catch (err) {
@@ -59,6 +91,33 @@ const LoyaltyAdmin = () => {
     }, 0);
     return () => clearTimeout(timer);
   }, [loadAll]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) =>
+      `${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(q)
+    );
+  }, [customers, customerSearch]);
+
+  const openCustomerDetail = async (cust) => {
+    if (!cust?.phone) {
+      setError('এই কাস্টমারের বৈধ মোবাইল নম্বর পাওয়া যায়নি।');
+      return;
+    }
+    setDetailTab('purchases');
+    setDetailError('');
+    setDetailLoading(true);
+    setSelectedCustomer({ customer: cust, summary: null, purchases: [], redemptions: [], pointHistory: [] });
+    try {
+      const data = await adminApiFetch(`/loyalty/customers/${encodeURIComponent(cust.phone)}`);
+      setSelectedCustomer(data);
+    } catch (err) {
+      setDetailError(err.message);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
@@ -103,18 +162,26 @@ const LoyaltyAdmin = () => {
 
   return (
     <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <span className="text-[10px] font-black uppercase tracking-widest text-[#ea3838] bg-red-50 px-3 py-1 rounded-full">
             Customer Loyalty & OTP
           </span>
           <h1 className="text-2xl font-black text-slate-900 mt-2">কাস্টমার পয়েন্ট ও রিওয়ার্ড ম্যানেজমেন্ট</h1>
           <p className="text-xs text-slate-500 font-medium">
-            ইনভার্টার পয়েন্ট, ক্যাশ রেট, Silver/Gold/Diamond প্যাকেজ ও কাস্টমার ক্লেইম রিকোয়েস্ট এখান থেকে নিয়ন্ত্রণ করুন।
+            সকল কাস্টমারের পয়েন্ট, পার্চেজ হিস্ট্রি, ক্লেইম রিকোয়েস্ট এবং ইনভার্টার পয়েন্ট সেটিংস এখান থেকে দেখুন।
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setActiveTab('customers')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all ${
+              activeTab === 'customers' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'
+            }`}
+          >
+            কাস্টমার লিস্ট ({customers.length})
+          </button>
           <button
             onClick={() => setActiveTab('claims')}
             className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all ${
@@ -147,6 +214,87 @@ const LoyaltyAdmin = () => {
 
       {loading ? (
         <div className="py-16 text-center text-xs font-bold text-slate-400">লোড হচ্ছে...</div>
+      ) : activeTab === 'customers' ? (
+        <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-5">
+          {/* Top Search Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                placeholder="কাস্টমারের নাম, মোবাইল নম্বর বা ঠিকানা দিয়ে সার্চ করুন..."
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800 outline-none focus:border-[#ea3838] focus:ring-2 focus:ring-red-100"
+              />
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+            </div>
+            <button
+              onClick={() => void loadAll()}
+              className="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black shrink-0"
+            >
+              রিফ্রেশ
+            </button>
+          </div>
+
+          {filteredCustomers.length === 0 ? (
+            <p className="text-center text-sm font-bold text-slate-400 py-10">কোনো কাস্টমার পাওয়া যায়নি।</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    <th className="py-3 px-3">কাস্টমারের নাম</th>
+                    <th className="py-3 px-3">মোবাইল নম্বর</th>
+                    <th className="py-3 px-3">ঠিকানা (Address)</th>
+                    <th className="py-3 px-3 text-center">ইনভার্টার / অর্ডার</th>
+                    <th className="py-3 px-3 text-right">মোট পয়েন্ট</th>
+                    <th className="py-3 px-3 text-right">অবশিষ্ট পয়েন্ট</th>
+                    <th className="py-3 px-3 text-center">লেভেল</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {filteredCustomers.map((c) => (
+                    <tr key={c.key} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-3">
+                        <button
+                          type="button"
+                          onClick={() => void openCustomerDetail(c)}
+                          className="font-black text-slate-900 hover:text-[#ea3838] hover:underline text-left cursor-pointer"
+                          title="পার্চেজ ও পয়েন্ট হিস্ট্রি দেখুন"
+                        >
+                          {c.name}
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-3 font-bold text-slate-700 whitespace-nowrap">
+                        {c.phone || '—'}
+                      </td>
+                      <td className="py-3.5 px-3 text-slate-600 max-w-[240px] truncate" title={c.address}>
+                        {c.address || '—'}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-bold text-slate-700">
+                        {c.totalInverters} টি / {c.completedOrdersCount} বিল
+                      </td>
+                      <td className="py-3.5 px-3 text-right font-black text-slate-800">
+                        {c.totalEarnedPoints} pts
+                      </td>
+                      <td className="py-3.5 px-3 text-right">
+                        <span className="font-black text-emerald-700">{c.availablePoints} pts</span>
+                        <span className="block text-[10px] font-bold text-slate-400">
+                          ৳{Number(c.availableCashBdt || 0).toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-center">
+                        <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${TIER_BADGE[c.currentTier] || TIER_BADGE.starter}`}>
+                          {c.currentTier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       ) : activeTab === 'claims' ? (
         <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -354,6 +502,168 @@ const LoyaltyAdmin = () => {
             {saving ? 'সেভ হচ্ছে...' : 'সেটিংস সেভ করুন'}
           </button>
         </form>
+      )}
+
+      {/* Customer Detail Modal: Purchase History & Point History */}
+      {selectedCustomer && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-black text-slate-900">{selectedCustomer.customer?.name}</h2>
+                  {selectedCustomer.summary && (
+                    <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${TIER_BADGE[selectedCustomer.summary.currentTier] || TIER_BADGE.starter}`}>
+                      {selectedCustomer.summary.currentTier}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-slate-500 mt-1">
+                  📱 {selectedCustomer.customer?.phone || '—'}
+                  {selectedCustomer.customer?.address ? ` • 📍 ${selectedCustomer.customer.address}` : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedCustomer(null)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black"
+              >
+                ✕ বন্ধ করুন
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+              {detailLoading ? (
+                <p className="text-center text-xs font-bold text-slate-500 py-12">কাস্টমারের বিস্তারিত লোড হচ্ছে...</p>
+              ) : detailError ? (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                  {detailError}
+                </div>
+              ) : selectedCustomer.summary && (
+                <>
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <p className="text-[11px] font-bold text-slate-500">মোট অর্জিত পয়েন্ট</p>
+                      <p className="text-lg font-black text-slate-900 mt-0.5">{selectedCustomer.summary.totalEarnedPoints} pts</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                      <p className="text-[11px] font-bold text-emerald-700">অবশিষ্ট পয়েন্ট</p>
+                      <p className="text-lg font-black text-emerald-800 mt-0.5">
+                        {selectedCustomer.summary.availablePoints} pts
+                        <span className="text-xs font-bold ml-1">(৳{selectedCustomer.summary.availableCashBdt})</span>
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+                      <p className="text-[11px] font-bold text-amber-700">রিডিমকৃত পয়েন্ট</p>
+                      <p className="text-lg font-black text-amber-800 mt-0.5">{selectedCustomer.summary.redeemedPoints} pts</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <p className="text-[11px] font-bold text-slate-500">মোট ইনভার্টার / ক্রয়</p>
+                      <p className="text-lg font-black text-slate-900 mt-0.5">
+                        {selectedCustomer.summary.totalInverters} টি / ৳{Number(selectedCustomer.summary.totalSpentBdt || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Sub-tabs */}
+                  <div className="flex border-b border-slate-200 gap-4">
+                    <button
+                      onClick={() => setDetailTab('purchases')}
+                      className={`pb-2.5 text-xs font-black border-b-2 transition-all ${
+                        detailTab === 'purchases' ? 'border-[#ea3838] text-[#ea3838]' : 'border-transparent text-slate-500'
+                      }`}
+                    >
+                      পার্চেজ হিস্ট্রি ({selectedCustomer.purchases?.length || 0})
+                    </button>
+                    <button
+                      onClick={() => setDetailTab('points')}
+                      className={`pb-2.5 text-xs font-black border-b-2 transition-all ${
+                        detailTab === 'points' ? 'border-[#ea3838] text-[#ea3838]' : 'border-transparent text-slate-500'
+                      }`}
+                    >
+                      পয়েন্ট হিস্ট্রি ({selectedCustomer.pointHistory?.length || 0})
+                    </button>
+                  </div>
+
+                  {detailTab === 'purchases' ? (
+                    (selectedCustomer.purchases || []).length === 0 ? (
+                      <p className="text-center text-xs font-bold text-slate-400 py-8">কোনো পার্চেজ হিস্ট্রি নেই।</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {selectedCustomer.purchases.map((p) => (
+                          <div key={p.id} className="rounded-2xl border border-slate-200 p-4 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-black text-slate-900">
+                                  {p.billNo ? `বিল #${p.billNo}` : `চালান #${p.chalanNo}`}
+                                </span>
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${STATUS_BADGE[String(p.status).toLowerCase()] || 'bg-slate-100'}`}>
+                                  {p.status}
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-400">{formatDate(p.createdAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {p.pointsEarned > 0 && (
+                                  <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                                    +{p.pointsEarned} pts
+                                  </span>
+                                )}
+                                <span className="text-xs font-black text-slate-900">৳{p.totalAmount.toLocaleString()}</span>
+                              </div>
+                            </div>
+                            <div className="bg-slate-50 rounded-xl px-3 divide-y divide-slate-100">
+                              {p.items.map((item) => (
+                                <div key={item.id} className="py-1.5 flex items-center justify-between text-xs">
+                                  <div>
+                                    <span className="font-bold text-slate-800">{item.productName} {item.model}</span>
+                                    <span className="text-slate-500 ml-1.5">× {item.quantity}</span>
+                                    {item.pointsEarned > 0 && (
+                                      <span className="ml-2 text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">
+                                        ⚡ +{item.pointsEarned} pts
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="font-bold text-slate-700">৳{item.totalPrice.toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    (selectedCustomer.pointHistory || []).length === 0 ? (
+                      <p className="text-center text-xs font-bold text-slate-400 py-8">কোনো পয়েন্ট হিস্ট্রি নেই।</p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {selectedCustomer.pointHistory.map((h) => (
+                          <div key={h.id} className="rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-black text-slate-900">{h.title}</span>
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${STATUS_BADGE[String(h.status).toLowerCase()] || 'bg-slate-100'}`}>
+                                  {h.status}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {formatDate(h.date)} • {h.subtitle}
+                              </p>
+                            </div>
+                            <span className={`text-sm font-black shrink-0 ${h.points >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                              {h.points >= 0 ? `+${h.points}` : h.points} pts
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
