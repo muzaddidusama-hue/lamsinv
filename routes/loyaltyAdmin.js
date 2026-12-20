@@ -416,10 +416,14 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       return res.json({ success: true, skipped: true, reason: 'Chalan is not paid/completed.' });
     }
 
+    if ((Number(chalan.total_amount) || 0) <= 0) {
+      return res.json({ success: true, skipped: true, reason: 'Zero-amount bill (transfer/replace).' });
+    }
+
     const items = chalan.chalan_items || [];
     const inverterItems = items.filter((item) => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
-      return !isRep && (Number(item.quantity) || 0) > 0 && isInverterProduct(item.products);
+      return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0 && isInverterProduct(item.products);
     });
 
     // Only send SMS for inverter purchases for now

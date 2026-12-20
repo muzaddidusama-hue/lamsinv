@@ -253,7 +253,9 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
   let totalSpentBdt = 0;
   let completedOrdersCount = 0;
 
-  const purchases = (chalans || []).map((ch) => {
+  const purchases = (chalans || [])
+    .filter((ch) => (Number(ch.total_amount) || 0) > 0)
+    .map((ch) => {
     const status = String(ch.status || '').toLowerCase();
     const isCounted = status === 'paid' || status === 'completed';
     const chalanTime = ch.created_at ? new Date(ch.created_at).getTime() : 0;
@@ -264,9 +266,10 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
 
     const items = (ch.chalan_items || []).map((item) => {
       const qty = Number(item.quantity) || 0;
+      const itemTotal = Number(item.total_price) || 0;
       const isInv = isInverterProduct(item.products);
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
-      const isEligible = isCounted && isAfterStartDate && !isRep && isInv;
+      const isEligible = isCounted && isAfterStartDate && !isRep && itemTotal > 0 && isInv;
       const itemPoints = isEligible ? qty * pointsPerInverter : 0;
 
       if (isEligible) {
