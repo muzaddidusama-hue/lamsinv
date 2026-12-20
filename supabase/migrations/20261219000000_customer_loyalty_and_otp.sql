@@ -15,8 +15,12 @@ CREATE TABLE IF NOT EXISTS public.loyalty_settings (
   diamond_reward_title TEXT NOT NULL DEFAULT 'Diamond Tier Reward',
   diamond_reward_description TEXT NOT NULL DEFAULT 'Special Diamond member gift package',
   order_sms_enabled BOOLEAN NOT NULL DEFAULT true,
+  points_start_date DATE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.loyalty_settings
+  ADD COLUMN IF NOT EXISTS points_start_date DATE;
 
 INSERT INTO public.loyalty_settings (id)
 VALUES (1)

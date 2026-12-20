@@ -41,6 +41,7 @@ router.put('/settings', authenticateEmployee, requireRole('Admin', 'CEO'), async
       diamond_reward_title: String(body.diamond_reward_title || 'Diamond Tier Reward').trim(),
       diamond_reward_description: String(body.diamond_reward_description || '').trim(),
       order_sms_enabled: Boolean(body.order_sms_enabled),
+      points_start_date: body.points_start_date ? String(body.points_start_date).slice(0, 10) : null,
       updated_at: new Date().toISOString()
     };
 

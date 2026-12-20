@@ -58,7 +58,8 @@ const LoyaltyAdmin = () => {
     diamond_target_points: 3000,
     diamond_reward_title: 'Diamond Tier Reward',
     diamond_reward_description: '',
-    order_sms_enabled: true
+    order_sms_enabled: true,
+    points_start_date: ''
   });
 
   const [redemptions, setRedemptions] = useState([]);
@@ -76,7 +77,12 @@ const LoyaltyAdmin = () => {
         adminApiFetch(`/loyalty/redemptions${statusFilter ? `?status=${statusFilter}` : ''}`)
       ]);
       setCustomers(customersRes.customers || []);
-      if (settingsRes.settings) setSettings(settingsRes.settings);
+      if (settingsRes.settings) {
+        setSettings({
+          ...settingsRes.settings,
+          points_start_date: settingsRes.settings.points_start_date ? String(settingsRes.settings.points_start_date).slice(0, 10) : ''
+        });
+      }
       setRedemptions(claimsRes.redemptions || []);
     } catch (err) {
       setError(err.message);
@@ -402,6 +408,32 @@ const LoyaltyAdmin = () => {
                 onChange={(e) => setSettings({ ...settings, min_cash_redeem_points: Number(e.target.value) })}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-bold text-sm"
               />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <label className="block text-xs font-black text-slate-800">রিওয়ার্ড পয়েন্ট হিসাব শুরুর তারিখ (Points Start Date)</label>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                যে তারিখ সিলেক্ট করবেন, শুধুমাত্র সেই তারিখ থেকে পরের পেইড অর্ডারগুলোতে পয়েন্ট যোগ হবে। খালি রাখলে সব অর্ডার হিসাব হবে।
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                type="date"
+                value={settings.points_start_date || ''}
+                onChange={(e) => setSettings({ ...settings, points_start_date: e.target.value })}
+                className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 font-bold text-sm"
+              />
+              {settings.points_start_date && (
+                <button
+                  type="button"
+                  onClick={() => setSettings({ ...settings, points_start_date: '' })}
+                  className="px-3 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+                >
+                  রিসেট
+                </button>
+              )}
             </div>
           </div>
 

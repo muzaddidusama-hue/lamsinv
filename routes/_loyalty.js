@@ -17,7 +17,8 @@ export const DEFAULT_LOYALTY_SETTINGS = {
   diamond_target_points: 3000,
   diamond_reward_title: 'Diamond Tier Reward',
   diamond_reward_description: 'Special Diamond member gift package',
-  order_sms_enabled: true
+  order_sms_enabled: true,
+  points_start_date: null
 };
 
 /**
@@ -123,7 +124,8 @@ export async function getLoyaltySettings(supabaseAdmin) {
       min_cash_redeem_points: Number(data.min_cash_redeem_points) || 0,
       silver_target_points: Number(data.silver_target_points) || 500,
       gold_target_points: Number(data.gold_target_points) || 1500,
-      diamond_target_points: Number(data.diamond_target_points) || 3000
+      diamond_target_points: Number(data.diamond_target_points) || 3000,
+      points_start_date: data.points_start_date || null
     };
   } catch {
     return { ...DEFAULT_LOYALTY_SETTINGS };
@@ -138,14 +140,14 @@ export async function findCustomerDataByPhone(supabaseAdmin, rawPhone) {
   if (!norm) return null;
 
   const { local11, intl13 } = norm;
-  const suffix = local11; // 01XXXXXXXXX
+  const last4 = local11.slice(-4);
 
-  // 1. Find matching customer records (handles 01..., 8801..., +8801...)
+  // 1. Find matching customer records (handles 01..., 8801..., +8801..., dashes, spaces)
   const { data: customerRows, error: custError } = await supabaseAdmin
     .from('customers')
     .select('id, name, phone, address, created_at')
-    .or(`phone.ilike.%${suffix},phone.eq.${local11},phone.eq.${intl13},phone.eq.+${intl13}`)
-    .limit(50);
+    .ilike('phone', `%${last4}%`)
+    .limit(500);
 
   if (custError) throw custError;
   const matchedCustomers = (customerRows || []).filter((c) => {
@@ -155,7 +157,7 @@ export async function findCustomerDataByPhone(supabaseAdmin, rawPhone) {
   const customerIds = matchedCustomers.map((c) => c.id);
 
   // 2. Find chalans either linked by customer_id or matching phone column
-  const orFilters = [`phone.ilike.%${suffix}`];
+  const orFilters = [`phone.ilike.%${last4}%`];
   if (customerIds.length > 0) {
     orFilters.push(`customer_id.in.(${customerIds.join(',')})`);
   }
@@ -202,6 +204,9 @@ export async function findCustomerDataByPhone(supabaseAdmin, rawPhone) {
 export function computeLoyaltySummary(chalans, redemptions, settings) {
   const pointsPerInverter = Number(settings.points_per_inverter) || 0;
   const bdtPerPoint = Number(settings.bdt_per_point) || 0;
+  const startDateMs = settings.points_start_date
+    ? new Date(`${String(settings.points_start_date).slice(0, 10)}T00:00:00+06:00`).getTime()
+    : 0;
 
   let totalInverters = 0;
   let totalEarnedPoints = 0;
@@ -211,6 +216,8 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
   const purchases = (chalans || []).map((ch) => {
     const status = String(ch.status || '').toLowerCase();
     const isCounted = status === 'paid' || status === 'completed';
+    const chalanTime = ch.created_at ? new Date(ch.created_at).getTime() : 0;
+    const isAfterStartDate = !startDateMs || (Number.isFinite(chalanTime) && chalanTime >= startDateMs);
 
     let chalanInverters = 0;
     let chalanPoints = 0;
@@ -218,7 +225,7 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
     const items = (ch.chalan_items || []).map((item) => {
       const qty = Number(item.quantity) || 0;
       const isInv = isInverterProduct(item.products);
-      const isEligible = isCounted && !item.is_replace && isInv;
+      const isEligible = isCounted && isAfterStartDate && !item.is_replace && isInv;
       const itemPoints = isEligible ? qty * pointsPerInverter : 0;
 
       if (isEligible) {
