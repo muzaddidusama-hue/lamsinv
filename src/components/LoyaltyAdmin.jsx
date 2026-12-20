@@ -38,6 +38,9 @@ const LoyaltyAdmin = () => {
   // Customers list & search states
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [editingPhoneKey, setEditingPhoneKey] = useState('');
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
 
   // Customer detail modal states
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -122,6 +125,33 @@ const LoyaltyAdmin = () => {
       setDetailError(err.message);
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleSavePhone = async (cust) => {
+    setSavingPhone(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await adminApiFetch('/loyalty/customers/phone', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          phone: phoneDraft,
+          oldPhone: cust.phone,
+          customerIds: cust.customerIds || [],
+          chalanIds: cust.chalanIds || [],
+          customerName: cust.name,
+          address: cust.address
+        })
+      });
+      setEditingPhoneKey('');
+      setPhoneDraft('');
+      setNotice(res.message || 'মোবাইল নম্বর আপডেট হয়েছে।');
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -272,7 +302,52 @@ const LoyaltyAdmin = () => {
                         </button>
                       </td>
                       <td className="py-3.5 px-3 font-bold text-slate-700 whitespace-nowrap">
-                        {c.phone || '—'}
+                        {editingPhoneKey === c.key ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="tel"
+                              placeholder="017XXXXXXXX"
+                              value={phoneDraft}
+                              onChange={(e) => setPhoneDraft(e.target.value)}
+                              className="w-32 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-bold outline-none focus:border-[#ea3838]"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingPhone}
+                              onClick={() => void handleSavePhone(c)}
+                              className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black disabled:opacity-50"
+                            >
+                              {savingPhone ? '...' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingPhoneKey(''); setPhoneDraft(''); }}
+                              className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[11px] font-bold"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : c.phone ? (
+                          <div className="flex items-center gap-2">
+                            <span>{c.phone}</span>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingPhoneKey(c.key); setPhoneDraft(c.phone); }}
+                              className="text-[11px] text-slate-400 hover:text-slate-800"
+                              title="মোবাইল নম্বর পরিবর্তন করুন"
+                            >
+                              ✏️
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => { setEditingPhoneKey(c.key); setPhoneDraft(''); }}
+                            className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-[#ea3838] text-[11px] font-black"
+                          >
+                            + মোবাইল যোগ করুন
+                          </button>
+                        )}
                       </td>
                       <td className="py-3.5 px-3 text-slate-600 max-w-[240px] truncate" title={c.address}>
                         {c.address || '—'}

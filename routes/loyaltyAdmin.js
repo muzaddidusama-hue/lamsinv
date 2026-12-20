@@ -95,6 +95,8 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
           name: seed.name || 'Customer',
           phone: seed.phone || '',
           address: seed.address || '',
+          customerIds: new Set(),
+          chalanIds: new Set(),
           chalans: [],
           redemptions: []
         });
@@ -105,6 +107,8 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
       }
       if (!g.phone && seed.phone) g.phone = seed.phone;
       if (!g.address && seed.address) g.address = seed.address;
+      if (seed.customerId) g.customerIds.add(seed.customerId);
+      if (seed.chalanId) g.chalanIds.add(seed.chalanId);
       return g;
     };
 
@@ -115,7 +119,8 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
       ensureGroup(key, {
         name: c.name || 'Customer',
         phone: norm ? norm.local11 : String(c.phone || '').trim(),
-        address: c.address || ''
+        address: c.address || '',
+        customerId: c.id
       });
     }
 
@@ -129,7 +134,9 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
       const g = ensureGroup(key, {
         name: ch.customer_name || linkedCust?.name || 'Customer',
         phone: norm ? norm.local11 : String(rawPhone || '').trim(),
-        address: ch.address || linkedCust?.address || ''
+        address: ch.address || linkedCust?.address || '',
+        customerId: ch.customer_id || undefined,
+        chalanId: ch.id
       });
       g.chalans.push(ch);
     }
@@ -152,6 +159,8 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
         name: g.name,
         phone: g.phone,
         address: g.address,
+        customerIds: [...g.customerIds],
+        chalanIds: [...g.chalanIds],
         completedOrdersCount: summary.completedOrdersCount,
         totalInverters: summary.totalInverters,
         totalSpentBdt: summary.totalSpentBdt,
@@ -179,6 +188,66 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
   } catch (err) {
     console.error('[Loyalty Customers GET Error]:', err.message);
     return res.status(500).json({ error: 'কাস্টমার তালিকা লোড করা যায়নি।' });
+  }
+});
+
+// Add or update a customer's mobile number across customers & chalans
+router.patch('/customers/phone', authenticateEmployee, async (req, res) => {
+  try {
+    const { phone, oldPhone, customerIds = [], chalanIds = [], customerName = '', address = '' } = req.body || {};
+    const phoneNorm = normalizeBdPhone(phone);
+    if (!phoneNorm) {
+      return res.status(400).json({ error: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।' });
+    }
+
+    const validCustomerIds = Array.isArray(customerIds) ? customerIds.filter(Boolean) : [];
+    const validChalanIds = Array.isArray(chalanIds) ? chalanIds.filter(Boolean) : [];
+
+    if (validCustomerIds.length > 0) {
+      const { error: custErr } = await req.supabaseAdmin
+        .from('customers')
+        .update({ phone: phoneNorm.local11 })
+        .in('id', validCustomerIds);
+      if (custErr) throw custErr;
+    } else if (customerName && customerName !== 'Customer' && customerName !== 'Walk-in') {
+      const { data: newCust, error: insertErr } = await req.supabaseAdmin
+        .from('customers')
+        .insert([{ name: customerName, phone: phoneNorm.local11, address: address || '' }])
+        .select('id')
+        .single();
+      if (!insertErr && newCust?.id) {
+        validCustomerIds.push(newCust.id);
+      }
+    }
+
+    if (validChalanIds.length > 0) {
+      const chalanUpdate = { phone: phoneNorm.local11 };
+      if (validCustomerIds.length === 1) {
+        chalanUpdate.customer_id = validCustomerIds[0];
+      }
+      const { error: chErr } = await req.supabaseAdmin
+        .from('chalans')
+        .update(chalanUpdate)
+        .in('id', validChalanIds);
+      if (chErr) throw chErr;
+    }
+
+    const oldNorm = normalizeBdPhone(oldPhone);
+    if (oldNorm && oldNorm.local11 !== phoneNorm.local11) {
+      await req.supabaseAdmin
+        .from('customer_redemptions')
+        .update({ customer_phone: phoneNorm.local11 })
+        .eq('customer_phone', oldNorm.local11);
+    }
+
+    return res.json({
+      success: true,
+      phone: phoneNorm.local11,
+      message: `মোবাইল নম্বর ${phoneNorm.local11} সফলভাবে আপডেট হয়েছে।`
+    });
+  } catch (err) {
+    console.error('[Loyalty Customer Phone PATCH Error]:', err.message);
+    return res.status(500).json({ error: err.message || 'মোবাইল নম্বর আপডেট করা যায়নি।' });
   }
 });
 
