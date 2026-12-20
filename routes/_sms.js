@@ -47,6 +47,7 @@ export async function sendBulkSmsBd({ to, message }) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       api_key: apiKey,
+      type: 'text',
       senderid: senderId,
       number: normalized.intl13,
       message: String(message || '').trim()

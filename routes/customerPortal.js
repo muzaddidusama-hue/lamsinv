@@ -10,6 +10,7 @@ import {
   getLoyaltySettings,
   hashOtp,
   signCustomerToken,
+  verifyCustomerPortalLinkToken,
   verifyCustomerToken
 } from './_loyalty.js';
 
@@ -147,6 +148,34 @@ async function verifyStoredOtp(supabaseAdmin, phoneLocal11, purpose, otpInput) {
   return true;
 }
 
+// 0b. One-click Magic Link Login (verifies signed customer link token; redeem still requires OTP in production)
+router.post('/magic-login', async (req, res) => {
+  const adminClient = getAdminClient();
+  if (!adminClient) return res.status(503).json({ error: 'সার্ভার কনফিগারেশন সম্পূর্ণ নয়।' });
+
+  const phoneLocal11 = verifyCustomerPortalLinkToken(req.body?.token);
+  if (!phoneLocal11) {
+    return res.status(401).json({ error: 'কাস্টমার লিংকটি সঠিক নয় বা মেয়াদোত্তীর্ণ।' });
+  }
+
+  try {
+    const customerData = await findCustomerDataByPhone(adminClient, phoneLocal11);
+    if (!customerData?.exists) {
+      return res.status(404).json({ error: 'এই কাস্টমারের কোনো রেকর্ড পাওয়া যায়নি।' });
+    }
+
+    const token = signCustomerToken(phoneLocal11, customerData.profile.name);
+    return res.json({
+      success: true,
+      token,
+      customer: customerData.profile
+    });
+  } catch (err) {
+    console.error('[Customer Magic Login Error]:', err.message);
+    return res.status(500).json({ error: err.message || 'লগিন করতে সমস্যা হয়েছে।' });
+  }
+});
+
 // 0. Direct Login (Testing mode only when CUSTOMER_OTP_ENABLED !== 'true')
 router.post('/direct-login', async (req, res) => {
   if (isOtpEnabled()) {
@@ -198,7 +227,7 @@ router.post('/send-otp', async (req, res) => {
       adminClient,
       phoneNorm,
       'login',
-      (otp) => `Lams Power: Your Customer Portal login OTP is ${otp}. Valid for ${OTP_EXPIRY_MINUTES} minutes. Do not share this code.`
+      (otp) => `Your LAMS POWER OTP is ${otp}. Valid for ${OTP_EXPIRY_MINUTES} minutes.`
     );
 
     return res.json({
@@ -344,9 +373,7 @@ router.post('/redeem/send-otp', authenticateCustomer, async (req, res) => {
       req.supabaseAdmin,
       phoneNorm,
       'redeem',
-      (otp) => validated.claimType === 'cash'
-        ? `Lams Power: Your OTP to claim ${validated.pointsUsed} pts (${validated.cashAmount} BDT) is ${otp}. Valid for ${OTP_EXPIRY_MINUTES} min.`
-        : `Lams Power: Your OTP to claim ${validated.packageTitle} is ${otp}. Valid for ${OTP_EXPIRY_MINUTES} min.`
+      (otp) => `Your LAMS POWER OTP is ${otp}. Valid for ${OTP_EXPIRY_MINUTES} minutes.`
     );
 
     return res.json({

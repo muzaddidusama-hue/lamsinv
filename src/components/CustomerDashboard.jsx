@@ -90,6 +90,30 @@ const CustomerDashboard = () => {
         if (typeof data?.otpEnabled === 'boolean') setOtpEnabled(data.otpEnabled);
       })
       .catch(() => {});
+
+    const params = new URLSearchParams(window.location.search);
+    const magicToken = params.get('t');
+    if (magicToken) {
+      fetch('/api/customer/magic-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: magicToken })
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'লিংক দিয়ে লগিন করা যায়নি।');
+          try {
+            localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+          } catch {
+            // ignore
+          }
+          setToken(data.token);
+          window.history.replaceState({}, '', window.location.pathname);
+        })
+        .catch((err) => {
+          setAuthError(err.message);
+        });
+    }
   }, []);
 
   useEffect(() => {

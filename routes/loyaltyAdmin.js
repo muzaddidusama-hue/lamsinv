@@ -1,8 +1,8 @@
 import express from 'express';
-import process from 'node:process';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
 import {
+  buildCustomerPortalUrl,
   computeLoyaltySummary,
   findCustomerDataByPhone,
   getLoyaltySettings,
@@ -159,6 +159,7 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
         name: g.name,
         phone: g.phone,
         address: g.address,
+        portalUrl: g.phone ? buildCustomerPortalUrl(g.phone) : '',
         customerIds: [...g.customerIds],
         chalanIds: [...g.chalanIds],
         completedOrdersCount: summary.completedOrdersCount,
@@ -405,7 +406,8 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .maybeSingle();
 
     if (chalanErr) throw chalanErr;
-    if (!chalan || chalan.is_in_house) {
+    const isInHouse = chalan?.is_in_house === true || String(chalan?.is_in_house || '').toLowerCase() === 'true';
+    if (!chalan || isInHouse) {
       return res.json({ success: true, skipped: true, reason: 'In-house or missing chalan.' });
     }
 
@@ -414,43 +416,82 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       return res.json({ success: true, skipped: true, reason: 'Chalan is not paid/completed.' });
     }
 
+    const items = chalan.chalan_items || [];
+    const inverterItems = items.filter((item) => {
+      const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
+      return !isRep && (Number(item.quantity) || 0) > 0 && isInverterProduct(item.products);
+    });
+
+    // Only send SMS for inverter purchases for now
+    if (inverterItems.length === 0) {
+      return res.json({ success: true, skipped: true, reason: 'No inverter purchase in this order.' });
+    }
+
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
     const phoneNorm = normalizeBdPhone(rawPhone);
-    if (!phoneNorm) {
+
+    // Until 31 December 2026, route all order confirmation SMS to 01521546444 instead of customer's number
+    const overrideUntilMs = new Date('2026-12-31T23:59:59+06:00').getTime();
+    const isOverrideActive = Date.now() <= overrideUntilMs;
+    const targetPhone = isOverrideActive ? '01521546444' : phoneNorm?.local11;
+
+    if (!targetPhone) {
       return res.json({ success: true, skipped: true, reason: 'No valid Bangladeshi phone number on chalan.' });
     }
 
     let orderPoints = 0;
-    for (const item of chalan.chalan_items || []) {
-      if (!item.is_replace && isInverterProduct(item.products)) {
-        orderPoints += (Number(item.quantity) || 0) * settings.points_per_inverter;
-      }
+    for (const item of inverterItems) {
+      orderPoints += (Number(item.quantity) || 0) * settings.points_per_inverter;
     }
 
     // Compute updated total available points for the customer
     let totalAvailablePoints = orderPoints;
-    try {
-      const [customerData, redemptionsRes] = await Promise.all([
-        findCustomerDataByPhone(req.supabaseAdmin, phoneNorm.local11),
-        req.supabaseAdmin.from('customer_redemptions').select('*').eq('customer_phone', phoneNorm.local11)
-      ]);
-      if (customerData?.exists) {
-        const { summary } = computeLoyaltySummary(customerData.chalans, redemptionsRes.data || [], settings);
-        totalAvailablePoints = summary.availablePoints;
+    if (phoneNorm) {
+      try {
+        const [customerData, redemptionsRes] = await Promise.all([
+          findCustomerDataByPhone(req.supabaseAdmin, phoneNorm.local11),
+          req.supabaseAdmin.from('customer_redemptions').select('*').eq('customer_phone', phoneNorm.local11)
+        ]);
+        if (customerData?.exists) {
+          const { summary } = computeLoyaltySummary(customerData.chalans, redemptionsRes.data || [], settings);
+          totalAvailablePoints = summary.availablePoints;
+        }
+      } catch {
+        // Fallback to orderPoints if summary fails
       }
-    } catch {
-      // Fallback to orderPoints if summary fails
     }
 
-    const refNo = chalan.bill_no || chalan.chalan_no || 'Order';
-    const pointsLine = orderPoints > 0
-      ? ` Earned ${orderPoints} inverter pts (Available: ${totalAvailablePoints} pts).`
-      : '';
-    const portalUrl = `${process.env.PUBLIC_APP_URL || 'https://lamspower.pro.bd'}/customer`;
-    const message = `Lams Power: Bill ${refNo} updated (Tk ${Math.round(Number(chalan.total_amount) || 0)}).${pointsLine} Check rewards: ${portalUrl}`;
+    const purchasedItems = items
+      .filter((item) => {
+        const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
+        return !isRep && (Number(item.quantity) || 0) > 0;
+      })
+      .map((item) => {
+        const qty = Number(item.quantity) || 0;
+        const pName = [item.products?.name, item.products?.model].filter(Boolean).join(' ').trim() || 'Product';
+        return `${qty} ${pName}`;
+      });
+    const purchasedText = purchasedItems.join(', ');
 
-    await sendBulkSmsBd({ to: phoneNorm.local11, message });
-    return res.json({ success: true, sentTo: phoneNorm.local11, orderPoints, totalAvailablePoints });
+    const customerName = (chalan.customer_name && chalan.customer_name !== 'Walk-in')
+      ? chalan.customer_name
+      : (chalan.customers?.name || 'Customer');
+    const refNo = chalan.bill_no || chalan.chalan_no || '';
+    const orderLabel = refNo ? ` #${refNo}` : '';
+    const portalUrl = buildCustomerPortalUrl(phoneNorm ? phoneNorm.local11 : targetPhone);
+
+    const message = [
+      `Dear ${customerName}, Greetings from LAMS POWER`,
+      `Your Order${orderLabel} has been completed. You've purchased ${purchasedText}.`,
+      `Your Reward Point for this order: ${orderPoints}`,
+      `Your Total Reward Point: ${totalAvailablePoints}`,
+      `(Reward Points are only available for solar inverter)`,
+      '',
+      `Redeem Reward Point: ${portalUrl}`
+    ].join('\n');
+
+    await sendBulkSmsBd({ to: targetPhone, message });
+    return res.json({ success: true, sentTo: targetPhone, orderPoints, totalAvailablePoints });
   } catch (err) {
     console.error('[Order Update SMS Error]:', err.message);
     return res.status(500).json({ error: err.message || 'অর্ডার SMS পাঠানো যায়নি।' });

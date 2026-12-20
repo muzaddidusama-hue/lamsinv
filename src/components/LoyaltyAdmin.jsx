@@ -286,6 +286,7 @@ const LoyaltyAdmin = () => {
                     <th className="py-3 px-3 text-right">মোট পয়েন্ট</th>
                     <th className="py-3 px-3 text-right">অবশিষ্ট পয়েন্ট</th>
                     <th className="py-3 px-3 text-center">লেভেল</th>
+                    <th className="py-3 px-3 text-center">লিংক</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -368,6 +369,23 @@ const LoyaltyAdmin = () => {
                         <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${TIER_BADGE[c.currentTier] || TIER_BADGE.starter}`}>
                           {c.currentTier}
                         </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-center">
+                        {c.portalUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(c.portalUrl);
+                              setNotice(`${c.name}-এর ইউনিক ড্যাশবোর্ড লিংক কপি হয়েছে!`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-black whitespace-nowrap"
+                            title={c.portalUrl}
+                          >
+                            🔗 কপি
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

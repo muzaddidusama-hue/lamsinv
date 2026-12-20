@@ -108,6 +108,44 @@ export function verifyCustomerToken(token) {
   }
 }
 
+/**
+ * Generates a short, deterministic, HMAC-signed unique link token for a customer.
+ */
+export function signCustomerPortalLinkToken(phoneNormalized) {
+  const norm = normalizeBdPhone(phoneNormalized);
+  if (!norm) return '';
+  const sig = crypto
+    .createHmac('sha256', getTokenSecret())
+    .update(`portal-link:${norm.local11}`)
+    .digest('base64url')
+    .slice(0, 22);
+  return `${norm.local11}.${sig}`;
+}
+
+export function verifyCustomerPortalLinkToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [rawPhone, sig] = token.split('.');
+  const norm = normalizeBdPhone(rawPhone);
+  if (!norm || !sig) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', getTokenSecret())
+    .update(`portal-link:${norm.local11}`)
+    .digest('base64url')
+    .slice(0, 22);
+  const actualBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+    return null;
+  }
+  return norm.local11;
+}
+
+export function buildCustomerPortalUrl(phoneNormalized) {
+  const baseUrl = (process.env.PUBLIC_APP_URL || 'https://lamspower.pro.bd').replace(/\/+$/, '');
+  const linkToken = signCustomerPortalLinkToken(phoneNormalized);
+  return linkToken ? `${baseUrl}/customer?t=${encodeURIComponent(linkToken)}` : `${baseUrl}/customer`;
+}
+
 export async function getLoyaltySettings(supabaseAdmin) {
   try {
     const { data, error } = await supabaseAdmin
