@@ -109,6 +109,20 @@ const RoleRoute = ({ userRole, allowedRoles, children }) => {
 };
 
 function App() {
+  const [smsNotice, setSmsNotice] = useState('');
+  useEffect(() => {
+    let timer;
+    const onSmsStatus = (event) => {
+      setSmsNotice(event.detail);
+      clearTimeout(timer);
+      timer = setTimeout(() => setSmsNotice(''), 12000);
+    };
+    window.addEventListener('order-sms-status', onSmsStatus);
+    return () => {
+      window.removeEventListener('order-sms-status', onSmsStatus);
+      clearTimeout(timer);
+    };
+  }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   const [userRole, setUserRole] = useState('Staff');
   const [userName, setUserName] = useState('');
@@ -236,6 +250,7 @@ function App() {
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
+        {smsNotice && <div role="alert" className="fixed bottom-5 right-5 z-[250] max-w-sm rounded-xl bg-red-700 p-4 text-sm font-semibold text-white shadow-xl">{smsNotice}</div>}
         
         {/* পাসওয়ার্ড রিকভারি মডাল (সবার উপরে দেখাবে) */}
         {recoveryMode && (

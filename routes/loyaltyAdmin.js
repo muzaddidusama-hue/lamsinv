@@ -400,7 +400,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .select(`
         id, chalan_no, bill_no, status, total_amount, phone, customer_id, customer_name, is_in_house,
         customers (phone, name),
-        chalan_items (quantity, is_replace, products (id, name, model, category, watt, description))
+        chalan_items (quantity, total_price, is_replace, products (id, name, model, category, watt, description))
       `)
       .eq('id', chalanId)
       .maybeSingle();

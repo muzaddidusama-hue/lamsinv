@@ -62,8 +62,8 @@ export async function sendBulkSmsBd({ to, message }) {
     data = { raw: rawText };
   }
 
-  const code = Number(data.response_code);
-  if (!response.ok || (Number.isFinite(code) && code !== 202)) {
+  const code = data.response_code == null ? NaN : Number(data.response_code);
+  if (!response.ok || code !== 202) {
     const errMsg = data.error_message || data.message || rawText || `BulkSMSBD returned HTTP ${response.status}`;
     throw new Error(`BulkSMSBD Error${Number.isFinite(code) ? ` (${code})` : ''}: ${errMsg}`);
   }

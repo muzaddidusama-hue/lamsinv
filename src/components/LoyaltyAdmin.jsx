@@ -615,7 +615,7 @@ const LoyaltyAdmin = () => {
               className="w-4 h-4 accent-[#ea3838]"
             />
             <span className="text-xs font-bold text-slate-800">
-              প্রতি অর্ডার/বিল আপডেটে কাস্টমারের মোবাইলে অটোমেটিক SMS পাঠাও
+              ইনভার্টারের বিলের জন্য অটোমেটিক SMS পাঠাও (৩১ ডিসেম্বর ২০২৬ পর্যন্ত ০১৫২১৫৪৬৪৪৪ নম্বরে)
             </span>
           </label>
 
