@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
+import { formatSmsProductName, isSolarPanel, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
 import {
   buildCustomerPortalUrl,
   computeLoyaltySummary,
@@ -400,7 +401,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .select(`
         id, chalan_no, bill_no, status, total_amount, phone, customer_id, customer_name, is_in_house,
         customers (phone, name),
-        chalan_items (quantity, total_price, is_replace, products (id, name, model, category, watt, description))
+        chalan_items (*, products (id, name, model, category, watt, description))
       `)
       .eq('id', chalanId)
       .maybeSingle();
@@ -426,9 +427,9 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0 && isInverterProduct(item.products);
     });
 
-    // Only send SMS for inverter purchases for now
-    if (inverterItems.length === 0) {
-      return res.json({ success: true, skipped: true, reason: 'No inverter purchase in this order.' });
+    const hasMaskedPanel = items.some(item => !item.is_replace && Number(item.quantity) > 0 && isSolarPanel(item.products) && parseSmsWatt(item.sms_watt));
+    if (inverterItems.length === 0 && !hasMaskedPanel) {
+      return res.json({ success: true, skipped: true, reason: 'No inverter or masked panel purchase in this order.' });
     }
 
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
@@ -465,10 +466,14 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       }
     }
 
-    const purchasedItems = inverterItems
+    const purchasedItems = items
+      .filter((item) => {
+        const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
+        return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0;
+      })
       .map((item) => {
         const qty = Number(item.quantity) || 0;
-        const pName = [item.products?.name, item.products?.model].filter(Boolean).join(' ').trim() || 'Product';
+        const pName = formatSmsProductName(item.products, item.sms_watt);
         return `${qty}Pcs of ${pName}`;
       });
 
@@ -484,13 +489,17 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       'Your purchase has been completed successfully.',
       ...(refNo ? [`Bill No. #${refNo}`] : []),
       '',
-      'Inverter Details',
+      'Purchase Details',
       ...purchasedItems,
       '',
-      `Reward Points Earned: ${orderPoints}`,
-      `Total Reward Points: ${totalAvailablePoints}`,
-      '',
-      `Redeem your rewards: ${portalUrl}`,
+      `Bill Amount: BDT ${Number(chalan.total_amount).toLocaleString('en-US')}`,
+      ...(inverterItems.length ? [
+        '',
+        `Reward Points Earned: ${orderPoints}`,
+        `Total Reward Points: ${totalAvailablePoints}`,
+        '',
+        `Redeem your rewards: ${portalUrl}`
+      ] : []),
       'Thank you for choosing Lams Power.'
     ].join('\n');
 

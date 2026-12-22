@@ -4,6 +4,7 @@ import { printBill } from '../utils/printBill';
 import { saveInvoiceSerialsToInvSl } from '../utils/inverterUtils';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
 import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
+import { isSolarPanel, parseSmsWatt } from '../utils/solarPanelDisplay';
 // Custom Aesthetic Date Picker with deep calendar icon and dd/mm/yy format
 const CustomDatePicker = ({ value, onChange }) => {
   const hiddenInputRef = React.useRef(null);
@@ -287,6 +288,7 @@ const addToCart = () => {
         name: product.name, 
         model: product.model, 
         category: product.category, 
+        watt: product.watt,
         unit_price: parseFloat(product.unit_price) || 0, 
         qty: parsedQty, 
         total: (parseFloat(product.unit_price) || 0) * parsedQty,
@@ -331,6 +333,12 @@ const addToCart = () => {
 
   const handleCartDataChange = (index, field, value) => {
     const updatedCart = [...cart];
+    updatedCart[index] = { ...updatedCart[index] };
+    if (field === 'sms_watt') {
+      updatedCart[index].sms_watt = value;
+      setCart(updatedCart);
+      return;
+    }
     if (field === 'qty') {
       const parsedQty = parseInt(value) || 0;
       const originalProduct = products.find(p => p.id === updatedCart[index].product_id);
@@ -354,11 +362,16 @@ const addToCart = () => {
   const handleDirectBill = async () => {
     if (!phone && !name) return alert('কাস্টমারের তথ্য দিন (নাম বা মোবাইল)!');
     if (cart.length === 0) return alert('কার্টে মাল যোগ করুন!');
+    if (cart.some(item => item.sms_watt && !parseSmsWatt(item.sms_watt))) return alert('SMS ওয়াট ১ থেকে ৯৯৯৯ এর মধ্যে পূর্ণসংখ্যা দিন।');
     if (!paymentMethod) return alert('পেমেন্ট মেথড সিলেক্ট করুন!');
     if (isManualBill && !manualBillNo.trim()) return alert('ম্যানুয়াল বিল নম্বর দিন!');
 
     setLoading(true);
     try {
+      if (cart.some(item => parseSmsWatt(item.sms_watt))) {
+        const { error } = await supabase.from('chalan_items').select('sms_watt').limit(0);
+        if (error) throw new Error('SMS ওয়াটের জন্য Supabase migration চালাতে হবে।');
+      }
       let customerId = null;
       let finalName = name.trim() || 'Walk-in';
       let finalPhone = phone.trim() === '' ? null : phone.trim();
@@ -420,14 +433,16 @@ const addToCart = () => {
 
       const itemsForPrint = [];
       for (let item of cart) {
-        await supabase.from('chalan_items').insert([{ 
+        const { error: itemError } = await supabase.from('chalan_items').insert([{
           chalan_id: chalanData.id, 
           product_id: item.product_id, 
           quantity: item.qty, 
           unit_price: item.is_replace ? 0 : item.unit_price,
           total_price: item.is_replace ? 0 : item.total,
-          is_replace: Boolean(item.is_replace)
+          is_replace: Boolean(item.is_replace),
+          ...(parseSmsWatt(item.sms_watt) ? { sms_watt: parseSmsWatt(item.sms_watt) } : {})
         }]);
+        if (itemError) throw itemError;
 
         const { data: p } = await supabase.from('products').select('id, stock_quantity').eq('id', item.product_id).single();
         if (p) {
@@ -819,6 +834,9 @@ const addToCart = () => {
                     <tr key={idx} className="hover:bg-slate-50 transition-colors">
                       <td className="py-4 font-bold text-slate-800">
                         {item.name} <span className="text-xs text-slate-400 block font-medium">{item.model}</span>
+                        {isSolarPanel(item) && <label className="mt-2 block text-xs text-slate-600">SMS ওয়াট (প্রকৃত লেবেল অনুযায়ী)
+                          <input type="number" min="1" max="9999" step="1" value={item.sms_watt || ''} placeholder={String(item.watt || 'যেমন 475')} onChange={e => handleCartDataChange(idx, 'sms_watt', e.target.value)} className="mt-1 block w-28 rounded border p-1" />
+                        </label>}
                         <label className="mt-1 flex w-fit items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-black text-amber-800 cursor-pointer"><input type="checkbox" checked={Boolean(item.is_replace)} onChange={e => handleCartDataChange(idx, 'is_replace', e.target.checked)} />Replace • রিপ্লেস</label>
                         
                         {/* 🔴 SN ব্যাজ এবং ইনলাইন এডিটর */}
