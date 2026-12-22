@@ -469,25 +469,29 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .map((item) => {
         const qty = Number(item.quantity) || 0;
         const pName = [item.products?.name, item.products?.model].filter(Boolean).join(' ').trim() || 'Product';
-        return `${qty} ${pName}`;
+        return `${qty}Pcs of ${pName}`;
       });
-    const purchasedText = purchasedItems.join(', ');
 
     const customerName = (chalan.customer_name && chalan.customer_name !== 'Walk-in')
       ? chalan.customer_name
       : (chalan.customers?.name || 'Customer');
     const refNo = chalan.bill_no || chalan.chalan_no || '';
-    const orderLabel = refNo ? ` #${refNo}` : '';
     const portalUrl = buildCustomerPortalUrl(phoneNorm ? phoneNorm.local11 : targetPhone);
 
     const message = [
-      `Dear ${customerName}, Greetings from LAMS POWER`,
-      `Your Order${orderLabel} has been completed. You've purchased ${purchasedText}.`,
-      `Your Reward Point for this order: ${orderPoints}`,
-      `Your Total Reward Point: ${totalAvailablePoints}`,
-      `(Reward Points are only available for solar inverter)`,
+      '[Lams Power]',
+      `Dear ${customerName},`,
+      'Your purchase has been completed successfully.',
+      ...(refNo ? [`Bill No. #${refNo}`] : []),
       '',
-      `Redeem Reward Point: ${portalUrl}`
+      'Inverter Details',
+      ...purchasedItems,
+      '',
+      `Reward Points Earned: ${orderPoints}`,
+      `Total Reward Points: ${totalAvailablePoints}`,
+      '',
+      `Redeem your rewards: ${portalUrl}`,
+      'Thank you for choosing Lams Power.'
     ].join('\n');
 
     await sendBulkSmsBd({ to: targetPhone, message });
