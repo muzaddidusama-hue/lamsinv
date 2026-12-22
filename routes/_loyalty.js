@@ -36,6 +36,7 @@ export function isInverterProduct(product) {
     category.includes('solar panel') ||
     category.includes('panel 12v') ||
     category.includes('panel 24v') ||
+    /\b(?:solar\s*(?:pv\s*)?panel|photovoltaic\s*panel|pv\s*panel)\b/.test(name) ||
     category.includes('battery') ||
     category.includes('lithium')
   ) {

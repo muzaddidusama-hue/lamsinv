@@ -465,11 +465,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       }
     }
 
-    const purchasedItems = items
-      .filter((item) => {
-        const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
-        return !isRep && (Number(item.quantity) || 0) > 0;
-      })
+    const purchasedItems = inverterItems
       .map((item) => {
         const qty = Number(item.quantity) || 0;
         const pName = [item.products?.name, item.products?.model].filter(Boolean).join(' ').trim() || 'Product';
