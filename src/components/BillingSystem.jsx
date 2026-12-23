@@ -405,10 +405,6 @@ const addToCart = () => {
 
     setLoading(true);
     try {
-      if (cart.some(item => parseSmsWatt(item.sms_watt))) {
-        const { error } = await supabase.from('chalan_items').select('sms_watt').limit(0);
-        if (error) throw new Error('SMS ওয়াটের জন্য Supabase migration চালাতে হবে।');
-      }
       let customerId = null;
       let finalName = isInHouse ? `Transfer: ${house} to ${transferTo}` : (name.trim() || 'Walk-in');
       let finalPhone = phone.trim() || null;
@@ -475,17 +471,16 @@ const addToCart = () => {
 
       const itemsForPrint = [];
       for (let item of cart) {
-        const { error: itemError } = await supabase.from('chalan_items').insert([{
+        const { data: savedItem, error: itemError } = await supabase.from('chalan_items').insert([{
           chalan_id: chalanData.id, 
           product_id: item.product_id, 
           quantity: item.qty, 
           unit_price: item.is_replace ? 0 : item.unit_price,
           total_price: item.is_replace ? 0 : item.total,
-          is_replace: Boolean(item.is_replace),
-          ...(parseSmsWatt(item.sms_watt) ? { sms_watt: parseSmsWatt(item.sms_watt) } : {})
-        }]);
+          is_replace: Boolean(item.is_replace)
+        }]).select('id').single();
         if (itemError) throw itemError;
-        itemsForPrint.push({ ...item, unit_price: item.is_replace ? 0 : item.unit_price, quantity: item.qty, total_price: item.is_replace ? 0 : item.total });
+        itemsForPrint.push({ ...item, chalan_item_id: savedItem.id, unit_price: item.is_replace ? 0 : item.unit_price, quantity: item.qty, total_price: item.is_replace ? 0 : item.total });
 
         // Direct bill হলে স্টকের পরিমাণ রিয়েলটাইমে কমিয়ে নিবো
         if (isDirectPaidBill) {
@@ -529,7 +524,7 @@ const addToCart = () => {
       });
 
       if (isDirectPaidBill) {
-        notifyOrderUpdateSms(chalanData.id);
+        notifyOrderUpdateSms(chalanData.id, itemsForPrint);
       }
 
       if (isDirectPaidBill) {
@@ -586,7 +581,7 @@ const handleQuickBillConfirm = async () => {
       });
       
       await logAction("Bill Created", `Bill No: ${finalBillNo} created. Payment: ${paymentMethod}. Total: ${generatedData.chalan.total_amount} Tk`);
-      notifyOrderUpdateSms(generatedData.chalan.id);
+      notifyOrderUpdateSms(generatedData.chalan.id, generatedData.items);
       
       alert(`✅ বিল তৈরি হয়েছে! নং: ${finalBillNo}`);
       

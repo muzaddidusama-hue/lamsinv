@@ -368,10 +368,6 @@ const addToCart = () => {
 
     setLoading(true);
     try {
-      if (cart.some(item => parseSmsWatt(item.sms_watt))) {
-        const { error } = await supabase.from('chalan_items').select('sms_watt').limit(0);
-        if (error) throw new Error('SMS ওয়াটের জন্য Supabase migration চালাতে হবে।');
-      }
       let customerId = null;
       let finalName = name.trim() || 'Walk-in';
       let finalPhone = phone.trim() === '' ? null : phone.trim();
@@ -433,15 +429,14 @@ const addToCart = () => {
 
       const itemsForPrint = [];
       for (let item of cart) {
-        const { error: itemError } = await supabase.from('chalan_items').insert([{
+        const { data: savedItem, error: itemError } = await supabase.from('chalan_items').insert([{
           chalan_id: chalanData.id, 
           product_id: item.product_id, 
           quantity: item.qty, 
           unit_price: item.is_replace ? 0 : item.unit_price,
           total_price: item.is_replace ? 0 : item.total,
-          is_replace: Boolean(item.is_replace),
-          ...(parseSmsWatt(item.sms_watt) ? { sms_watt: parseSmsWatt(item.sms_watt) } : {})
-        }]);
+          is_replace: Boolean(item.is_replace)
+        }]).select('id').single();
         if (itemError) throw itemError;
 
         const { data: p } = await supabase.from('products').select('id, stock_quantity').eq('id', item.product_id).single();
@@ -449,7 +444,7 @@ const addToCart = () => {
           await supabase.from('products').update({ stock_quantity: p.stock_quantity - item.qty }).eq('id', p.id);
         }
 
-        itemsForPrint.push({ ...item, unit_price: item.is_replace ? 0 : item.unit_price, quantity: item.qty, total_price: item.is_replace ? 0 : item.total });
+        itemsForPrint.push({ ...item, chalan_item_id: savedItem.id, unit_price: item.is_replace ? 0 : item.unit_price, quantity: item.qty, total_price: item.is_replace ? 0 : item.total });
       }
 
       // 🔴 অটোমেটিকভাবে inv_sl (সার্ভিসিং ও ওয়ারেন্টি) টেবিলে সিরিয়াল নম্বর সেভ করা
@@ -462,7 +457,7 @@ const addToCart = () => {
       });
 
       setGeneratedData({ chalan: chalanData, customer: customerData, items: itemsForPrint });
-      notifyOrderUpdateSms(chalanData.id);
+      notifyOrderUpdateSms(chalanData.id, itemsForPrint);
       setShowSuccessModal(true);
       setCart([]); setPhone(''); setName(''); setAddress(''); setIsManualBill(true); setManualBillNo(''); setPaymentMethod('Bank'); setManualDate(new Date().toISOString());
       fetchAvailableProducts();

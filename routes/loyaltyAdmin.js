@@ -388,7 +388,7 @@ router.patch('/redemptions/:id', authenticateEmployee, requireRole('Admin', 'CEO
 // Send automatic order update SMS when an order/bill is created as paid or updated to paid
 router.post('/notify-order', authenticateEmployee, async (req, res) => {
   try {
-    const { chalanId } = req.body || {};
+    const { chalanId, smsWattOverrides = [] } = req.body || {};
     if (!chalanId) return res.status(400).json({ error: 'Missing chalanId.' });
 
     const settings = await getLoyaltySettings(req.supabaseAdmin);
@@ -401,7 +401,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .select(`
         id, chalan_no, bill_no, status, total_amount, phone, customer_id, customer_name, is_in_house,
         customers (phone, name),
-        chalan_items (*, products (id, name, model, category, watt, description))
+        chalan_items (id, quantity, total_price, is_replace, products (id, name, model, category, watt, description))
       `)
       .eq('id', chalanId)
       .maybeSingle();
@@ -422,12 +422,16 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     }
 
     const items = chalan.chalan_items || [];
+    const overrides = new Map((Array.isArray(smsWattOverrides) ? smsWattOverrides : [])
+      .slice(0, 500)
+      .map(entry => [String(entry?.chalanItemId), parseSmsWatt(entry?.watt)])
+      .filter(([, watt]) => watt));
     const inverterItems = items.filter((item) => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
       return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0 && isInverterProduct(item.products);
     });
 
-    const hasMaskedPanel = items.some(item => !item.is_replace && Number(item.quantity) > 0 && isSolarPanel(item.products) && parseSmsWatt(item.sms_watt));
+    const hasMaskedPanel = items.some(item => !item.is_replace && Number(item.quantity) > 0 && isSolarPanel(item.products) && overrides.has(String(item.id)));
     if (inverterItems.length === 0 && !hasMaskedPanel) {
       return res.json({ success: true, skipped: true, reason: 'No inverter or masked panel purchase in this order.' });
     }
@@ -473,7 +477,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       })
       .map((item) => {
         const qty = Number(item.quantity) || 0;
-        const pName = formatSmsProductName(item.products, item.sms_watt);
+        const pName = formatSmsProductName(item.products, overrides.get(String(item.id)));
         return `${qty}Pcs of ${pName}`;
       });
 

@@ -3,12 +3,14 @@ import { adminApiFetch } from './adminApi';
 /**
  * Report SMS submission failures without blocking bill creation.
  */
-export function notifyOrderUpdateSms(chalanId) {
+export function notifyOrderUpdateSms(chalanId, items = []) {
   if (!chalanId) return;
   adminApiFetch('/loyalty/notify-order', {
     method: 'POST',
     keepalive: true,
-    body: JSON.stringify({ chalanId })
+    body: JSON.stringify({ chalanId, smsWattOverrides: items
+      .filter(item => item.chalan_item_id && item.sms_watt)
+      .map(item => ({ chalanItemId: item.chalan_item_id, watt: Number(item.sms_watt) })) })
   }).then((result) => {
     if (result.skipped && result.reason === 'Order SMS disabled in settings.') {
       window.dispatchEvent(new CustomEvent('order-sms-status', { detail: 'SMS বন্ধ আছে। Loyalty Settings দেখুন।' }));
