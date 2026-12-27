@@ -146,6 +146,7 @@ const BillManager = () => {
       chalan_no: record.chalan_no || '',
       bill_no: record.bill_no || '',
       status: record.status || 'hold',
+      original_status: record.status || 'hold',
       total_amount: record.total_amount || 0,
       payment_method: record.payment_method || '',
       created_at: record.created_at ? record.created_at.split('T')[0] : ''
@@ -171,7 +172,8 @@ const BillManager = () => {
         .eq('id', editForm.id);
 
       if (error) throw error;
-      if (['paid', 'completed'].includes(String(editForm.status || '').toLowerCase())) {
+      if (['paid', 'completed'].includes(String(editForm.status || '').toLowerCase()) &&
+          !['paid', 'completed'].includes(String(editForm.original_status || '').toLowerCase())) {
         notifyOrderUpdateSms(editForm.id);
       }
       

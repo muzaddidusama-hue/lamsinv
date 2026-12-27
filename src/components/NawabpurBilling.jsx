@@ -4,6 +4,7 @@ import { printBill } from '../utils/printBill';
 import { saveInvoiceSerialsToInvSl } from '../utils/inverterUtils';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
 import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
+import { resolveCustomer } from '../utils/resolveCustomer';
 import { isSolarPanel, parseSmsWatt } from '../utils/solarPanelDisplay';
 // Custom Aesthetic Date Picker with deep calendar icon and dd/mm/yy format
 const CustomDatePicker = ({ value, onChange }) => {
@@ -90,6 +91,7 @@ const CustomDatePicker = ({ value, onChange }) => {
      const [name, setName] = useState('');
      const [address, setAddress] = useState('');
      const [customerSuggestions, setCustomerSuggestions] = useState([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
      const [activeSearchField, setActiveSearchField] = useState('');
    
    const [products, setProducts] = useState([]);
@@ -251,21 +253,25 @@ const CustomDatePicker = ({ value, onChange }) => {
   };
 
   const handlePhoneChange = (val) => {
+    setSelectedCustomerId(null);
     setPhone(val);
     triggerCustomerSearch(val, 'phone');
   };
 
   const handleNameChange = (val) => {
+    setSelectedCustomerId(null);
     setName(val);
     triggerCustomerSearch(val, 'name');
   };
 
   const handleAddressChange = (val) => {
+    setSelectedCustomerId(null);
     setAddress(val);
     triggerCustomerSearch(val, 'address');
   };
 
   const selectCustomer = (cust) => {
+    setSelectedCustomerId(cust.id);
     customerSearchRequestRef.current += 1;
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     setName(cust.name || ''); 
@@ -374,36 +380,13 @@ const addToCart = () => {
       let finalAddress = address.trim() || null;
       let customerData = { name: finalName, phone: finalPhone, address: finalAddress };
 
-      let existingCust = null;
-
-      // 🔴 কাস্টোমার সেভ করার স্মার্ট লজিক
-      if (finalPhone) {
-        const { data } = await supabase.from('customers').select('id').eq('phone', finalPhone).maybeSingle();
-        existingCust = data;
-      }
-      if (!existingCust && finalName !== 'Walk-in') {
-        const { data } = await supabase.from('customers').select('id').eq('name', finalName).maybeSingle();
-        existingCust = data;
-      }
-
-      if (existingCust) {
-        customerId = existingCust.id;
-        const updatePayload = {};
-        if (finalName !== 'Walk-in') updatePayload.name = finalName;
-        if (finalPhone) updatePayload.phone = finalPhone;
-        if (finalAddress) updatePayload.address = finalAddress;
-        
-        if (Object.keys(updatePayload).length > 0) {
-          await supabase.from('customers').update(updatePayload).eq('id', customerId);
-        }
-      } else if (finalName !== 'Walk-in' || finalPhone) {
-        // 🔴 ফোন না থাকলেও শুধু নাম দিয়ে কাস্টমার টেবিলে এন্ট্রি নেওয়ার অনুমতি দেওয়া হলো
-        const { data: newCust, error: custErr } = await supabase.from('customers').insert([{ 
-          name: finalName, 
-          phone: finalPhone, // এখানে null যাবে যদি ইনপুট খালি থাকে
-          address: finalAddress 
-        }]).select().single();
-        if (!custErr) customerId = newCust?.id;
+      const customer = await resolveCustomer({ name: finalName, phone: finalPhone, address: finalAddress, customerId: selectedCustomerId });
+      customerId = customer?.id || null;
+      if (customer) {
+        finalName = customer.name || finalName;
+        finalPhone = customer.phone || finalPhone;
+        finalAddress = customer.address || finalAddress;
+        customerData = { name: finalName, phone: finalPhone, address: finalAddress };
       }
 
       const finalBillNo = isManualBill && manualBillNo.trim() !== '' ? manualBillNo : `BLL-${Date.now().toString().slice(-6)}`;
@@ -459,9 +442,10 @@ const addToCart = () => {
       setGeneratedData({ chalan: chalanData, customer: customerData, items: itemsForPrint });
       notifyOrderUpdateSms(chalanData.id, itemsForPrint);
       setShowSuccessModal(true);
+      setSelectedCustomerId(null);
       setCart([]); setPhone(''); setName(''); setAddress(''); setIsManualBill(true); setManualBillNo(''); setPaymentMethod('Bank'); setManualDate(new Date().toISOString());
       fetchAvailableProducts();
-    } catch (e) { alert("ত্রুটি হয়েছে!"); console.error(e); }
+    } catch (e) { alert(e.message || 'ত্রুটি হয়েছে!'); console.error(e); }
     
     setLoading(false);
   };

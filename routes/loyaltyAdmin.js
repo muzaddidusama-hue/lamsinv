@@ -485,7 +485,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       ? chalan.customer_name
       : (chalan.customers?.name || 'Customer');
     const refNo = chalan.bill_no || chalan.chalan_no || '';
-    const portalUrl = buildCustomerPortalUrl(phoneNorm ? phoneNorm.local11 : targetPhone);
+    const portalUrl = phoneNorm ? buildCustomerPortalUrl(phoneNorm.local11) : '';
 
     const message = [
       '[Lams Power]',
@@ -501,8 +501,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
         '',
         `Reward Points Earned: ${orderPoints}`,
         `Total Reward Points: ${totalAvailablePoints}`,
-        '',
-        `Redeem your rewards: ${portalUrl}`
+        ...(portalUrl ? ['', `Redeem your rewards: ${portalUrl}`] : [])
       ] : []),
       'Thank you for choosing Lams Power.'
     ].join('\n');

@@ -7,6 +7,7 @@ import { logAction } from '../utils/logger';
 import { saveInvoiceSerialsToInvSl } from '../utils/inverterUtils';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
 import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
+import { resolveCustomer } from '../utils/resolveCustomer';
 import { isSolarPanel, parseSmsWatt } from '../utils/solarPanelDisplay';
 // Custom Aesthetic Date Picker with deep calendar icon and dd/mm/yy format
 const CustomDatePicker = ({ value, onChange }) => {
@@ -98,6 +99,7 @@ const getTodayFormatted = () => {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [customerSuggestions, setCustomerSuggestions] = useState([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [activeSearchField, setActiveSearchField] = useState('');
   
   const [products, setProducts] = useState([]);
@@ -281,21 +283,25 @@ const handleGlobalShortcuts = (e) => {
   };
 
   const handlePhoneChange = (val) => {
+    setSelectedCustomerId(null);
     setPhone(val);
     triggerCustomerSearch(val, 'phone');
   };
 
   const handleNameChange = (val) => {
+    setSelectedCustomerId(null);
     setName(val);
     triggerCustomerSearch(val, 'name');
   };
 
   const handleAddressChange = (val) => {
+    setSelectedCustomerId(null);
     setAddress(val);
     triggerCustomerSearch(val, 'address');
   };
 
   const selectCustomer = (cust) => {
+    setSelectedCustomerId(cust.id);
     customerSearchRequestRef.current += 1;
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     setName(cust.name || ''); 
@@ -412,32 +418,13 @@ const addToCart = () => {
       let customerData = { name: finalName, phone: finalPhone, address: finalAddress };
 
       if (!isInHouse) {
-        let existingCust = null;
-
-        if (finalPhone) {
-          const { data } = await supabase.from('customers').select('id').eq('phone', finalPhone).limit(1);
-          if (data && data.length > 0) existingCust = data[0];
-        }
-        if (!existingCust && finalName !== 'Walk-in') {
-          const { data } = await supabase.from('customers').select('id').eq('name', finalName).maybeSingle();
-          existingCust = data;
-        }
-
-        if (existingCust) {
-          customerId = existingCust.id;
-          const updatePayload = {};
-          if (finalName !== 'Walk-in') updatePayload.name = finalName;
-          if (finalPhone) updatePayload.phone = finalPhone;
-          if (finalAddress) updatePayload.address = finalAddress;
-          
-          if (Object.keys(updatePayload).length > 0) {
-            await supabase.from('customers').update(updatePayload).eq('id', customerId);
-          }
-        } else if (finalName !== 'Walk-in' || finalPhone) {
-          const { data: newCust } = await supabase.from('customers').insert([{ 
-            name: finalName, phone: finalPhone, address: finalAddress 
-          }]).select().single();
-          customerId = newCust?.id;
+        const customer = await resolveCustomer({ name: finalName, phone: finalPhone, address: finalAddress, customerId: selectedCustomerId });
+        customerId = customer?.id || null;
+        if (customer) {
+          finalName = customer.name || finalName;
+          finalPhone = customer.phone || finalPhone;
+          finalAddress = customer.address || finalAddress;
+          customerData = { name: finalName, phone: finalPhone, address: finalAddress };
         }
       } else {
         customerData = { name: `Transfer: ${house} to ${transferTo}`, phone: '-', address: '-' };
@@ -537,12 +524,13 @@ const addToCart = () => {
 
       setGeneratedData({ chalan: chalanData, customer: customerData, items: itemsForPrint });
       setShowSuccessModal(true);
+      setSelectedCustomerId(null);
       setCart([]); setPhone(''); setName(''); setAddress(''); setIsManualChalan(true); setManualChalanNo(''); setManualDate(new Date().toISOString());
       // বিল ডিটেইলস রিসেট
          setPaymentMethod('Bank'); setIsManualBill(true); setManualBillNo('');
       
       fetchAvailableProducts();
-    } catch (e) { alert("ত্রুটি হয়েছে!"); console.error(e); }
+    } catch (e) { alert(e.message || 'ত্রুটি হয়েছে!'); console.error(e); }
     
     setLoading(false);
   };

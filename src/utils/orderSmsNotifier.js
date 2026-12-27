@@ -12,8 +12,11 @@ export function notifyOrderUpdateSms(chalanId, items = []) {
       .filter(item => item.chalan_item_id && item.sms_watt)
       .map(item => ({ chalanItemId: item.chalan_item_id, watt: Number(item.sms_watt) })) })
   }).then((result) => {
-    if (result.skipped && result.reason === 'Order SMS disabled in settings.') {
-      window.dispatchEvent(new CustomEvent('order-sms-status', { detail: 'SMS বন্ধ আছে। Loyalty Settings দেখুন।' }));
+    if (result.skipped) {
+      const reason = result.reason === 'Order SMS disabled in settings.'
+        ? 'SMS বন্ধ আছে। Loyalty Settings দেখুন।'
+        : `SMS পাঠানো হয়নি। ${result.reason || ''}`;
+      window.dispatchEvent(new CustomEvent('order-sms-status', { detail: reason }));
     }
   }).catch((err) => {
     console.warn('[Order Update SMS skipped/failed]:', err?.message || err);
