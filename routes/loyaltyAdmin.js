@@ -1,7 +1,7 @@
 import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
-import { formatSmsProductName, isSolarPanel, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
+import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
 import {
   buildCustomerPortalUrl,
   computeLoyaltySummary,
@@ -430,11 +430,6 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
       return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0 && isInverterProduct(item.products);
     });
-
-    const hasMaskedPanel = items.some(item => !item.is_replace && Number(item.quantity) > 0 && isSolarPanel(item.products) && overrides.has(String(item.id)));
-    if (inverterItems.length === 0 && !hasMaskedPanel) {
-      return res.json({ success: true, skipped: true, reason: 'No inverter or masked panel purchase in this order.' });
-    }
 
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
     const phoneNorm = normalizeBdPhone(rawPhone);
