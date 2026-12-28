@@ -72,6 +72,8 @@ const CustomerDashboard = () => {
   const [summary, setSummary] = useState(null);
   const [purchases, setPurchases] = useState([]);
   const [redemptions, setRedemptions] = useState([]);
+  const [rewardModels, setRewardModels] = useState([]);
+  const [claimsOpen, setClaimsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('purchases');
 
   // Claim states
@@ -156,6 +158,8 @@ const CustomerDashboard = () => {
       setSummary(data.summary);
       setPurchases(data.purchases || []);
       setRedemptions(data.redemptions || []);
+      setRewardModels(data.rewardModels || []);
+      setClaimsOpen(data.rewardClaimsOpen === true);
     } catch (err) {
       setDashboardError(err.message);
     } finally {
@@ -471,7 +475,7 @@ const CustomerDashboard = () => {
         ) : summary && (
           <>
             {/* Congratulation Banner */}
-            {summary.congratulationMessage && (
+            {claimsOpen && summary.congratulationMessage && (
               <div className="p-5 rounded-3xl bg-gradient-to-r from-amber-500 via-orange-500 to-[#ea3838] text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-widest bg-white/20 px-2.5 py-1 rounded-full">
@@ -489,7 +493,7 @@ const CustomerDashboard = () => {
             {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
-                <p className="text-xs font-bold text-slate-500">অবশিষ্ট পয়েন্ট (রিডিমযোগ্য)</p>
+                <p className="text-xs font-bold text-slate-500">অবশিষ্ট পয়েন্ট</p>
                 <p className="text-3xl font-black text-slate-900 mt-1">{summary.availablePoints} <span className="text-sm font-bold text-slate-400">pts</span></p>
                 <p className="text-xs font-bold text-emerald-600 mt-2">
                   ক্যাশ মূল্য: ৳{summary.availableCashBdt.toLocaleString()} (১ পয়েন্ট = ৳{summary.bdtPerPoint})
@@ -500,13 +504,13 @@ const CustomerDashboard = () => {
                 <p className="text-xs font-bold text-slate-500">ইনভার্টার থেকে মোট অর্জিত পয়েন্ট</p>
                 <p className="text-3xl font-black text-[#ea3838] mt-1">{summary.totalEarnedPoints} <span className="text-sm font-bold text-slate-400">pts</span></p>
                 <p className="text-xs font-bold text-slate-500 mt-2">
-                  মোট ইনভার্টার: {summary.totalInverters} টি (প্রতি পিসে {summary.pointsPerInverter} পয়েন্ট)
+                  মোট ইনভার্টার: {summary.totalInverters} টি
                 </p>
               </div>
 
               <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
-                <p className="text-xs font-bold text-slate-500">পরবর্তী রিওয়ার্ড টার্গেট</p>
-                {summary.nextTier ? (
+                <p className="text-xs font-bold text-slate-500">{claimsOpen ? 'পরবর্তী রিওয়ার্ড টার্গেট' : 'রিওয়ার্ড ক্লেইম'}</p>
+                {!claimsOpen ? <p className="text-sm font-bold text-slate-700 mt-2">১ জুলাই ২০২৭ থেকে চালু হবে।</p> : summary.nextTier ? (
                   <>
                     <p className="text-2xl font-black text-slate-900 mt-1">{summary.nextTier.title}</p>
                     <p className="text-xs font-bold text-amber-600 mt-2">
@@ -522,6 +526,19 @@ const CustomerDashboard = () => {
               </div>
             </div>
 
+            <section className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+              <h3 className="text-lg font-black text-slate-900">রিওয়ার্ড পয়েন্ট তালিকা</h3>
+              <p className="text-sm font-medium text-slate-600">রিওয়ার্ড পয়েন্ট শুধুমাত্র ইনভার্টারের ক্ষেত্রে প্রযোজ্য। ইনভার্টারভেদে রিওয়ার্ড পয়েন্ট ভিন্ন। নিচে মডেলভিত্তিক রিওয়ার্ড পয়েন্ট তালিকা দেখুন।</p>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {rewardModels.map(model => <div key={model.key} className="flex justify-between gap-3 p-3 text-sm">
+                  <span className="font-bold text-slate-800">{model.name} {model.model}</span>
+                  <span className="font-black text-emerald-700">{model.points} পয়েন্ট / পিস</span>
+                </div>)}
+                {!rewardModels.length && <p className="p-3 text-sm text-slate-500">ইনভার্টার তালিকা পাওয়া যায়নি।</p>}
+              </div>
+            </section>
+
+            {claimsOpen && <>
             {/* Tier Progress & Reward Packages */}
             <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -652,6 +669,7 @@ const CustomerDashboard = () => {
               </div>
             </div>
 
+            </>}
             {/* Purchase History & Claim History Tabs */}
             <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
               <div className="flex border-b border-slate-200 px-6 pt-4 gap-4">
@@ -663,18 +681,18 @@ const CustomerDashboard = () => {
                 >
                   পার্চেজ হিস্ট্রি ({purchases.length})
                 </button>
-                <button
+                {claimsOpen && <button
                   onClick={() => setActiveTab('claims')}
                   className={`pb-3 text-sm font-black border-b-2 transition-all ${
                     activeTab === 'claims' ? 'border-[#ea3838] text-[#ea3838]' : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   ক্লেইম / রিডিম হিস্ট্রি ({redemptions.length})
-                </button>
+                </button>}
               </div>
 
               <div className="p-6">
-                {activeTab === 'purchases' ? (
+                {activeTab === 'purchases' || !claimsOpen ? (
                   purchases.length === 0 ? (
                     <p className="text-center text-sm font-bold text-slate-400 py-8">কোনো পার্চেজ হিস্ট্রি পাওয়া যায়নি।</p>
                   ) : (
@@ -761,7 +779,7 @@ const CustomerDashboard = () => {
       </main>
 
       {/* OTP Verification Modal for Redemption */}
-      {redeemModal && (
+      {claimsOpen && redeemModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">

@@ -4,10 +4,14 @@ import express from 'express';
 import { getAdminClient } from './auth.js';
 import { sendTelegram } from './notifications.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
+import { rewardClaimsOpen } from './_rewardAvailability.js';
 import {
   computeLoyaltySummary,
   findCustomerDataByPhone,
   getLoyaltySettings,
+  inverterModelKey,
+  inverterPointsPerUnit,
+  isInverterProduct,
   hashOtp,
   signCustomerToken,
   verifyCustomerPortalLinkToken,
@@ -15,6 +19,26 @@ import {
 } from './_loyalty.js';
 
 export const router = express.Router();
+
+async function getRewardModelList(db, settings) {
+  const models = new Map();
+  for (let start = 0; ; start += 1000) {
+    const { data, error } = await db.from('products').select('id, name, model, category, description').order('id').range(start, start + 999);
+    if (error) throw error;
+    for (const product of data || []) {
+      if (!isInverterProduct(product)) continue;
+      const key = inverterModelKey(product);
+      if (!models.has(key)) models.set(key, { key, name: product.name, model: product.model, points: inverterPointsPerUnit(product, settings) });
+    }
+    if ((data || []).length < 1000) break;
+  }
+  return [...models.values()].sort((a, b) => `${a.name} ${a.model}`.localeCompare(`${b.name} ${b.model}`));
+}
+
+function requireOpenRewardClaims(req, res, next) {
+  if (!rewardClaimsOpen()) return res.status(403).json({ error: 'রিওয়ার্ড ক্লেইম ১ জুলাই ২০২৭ থেকে চালু হবে।' });
+  return next();
+}
 
 const OTP_EXPIRY_MINUTES = 5;
 const OTP_COOLDOWN_SECONDS = 60;
@@ -290,11 +314,14 @@ router.get('/dashboard', authenticateCustomer, async (req, res) => {
 
     const redemptions = redemptionsRes.error ? [] : (redemptionsRes.data || []);
     const { summary, purchases } = computeLoyaltySummary(customerData.chalans, redemptions, settings);
+    const rewardModels = await getRewardModelList(req.supabaseAdmin, settings);
 
     return res.json({
       customer: customerData.profile,
       summary,
       purchases,
+      rewardModels,
+      rewardClaimsOpen: rewardClaimsOpen(),
       redemptions
     });
   } catch (err) {
@@ -345,7 +372,7 @@ function validateRedemptionRequest({ claimType, packageTier, pointsToRedeem, sum
 }
 
 // 4. Send OTP for Redemption / Claim
-router.post('/redeem/send-otp', authenticateCustomer, async (req, res) => {
+router.post('/redeem/send-otp', authenticateCustomer, requireOpenRewardClaims, async (req, res) => {
   try {
     const [customerData, settings, redemptionsRes] = await Promise.all([
       findCustomerDataByPhone(req.supabaseAdmin, req.customerPhone),
@@ -388,7 +415,7 @@ router.post('/redeem/send-otp', authenticateCustomer, async (req, res) => {
 });
 
 // 5. Confirm Redemption / Claim (OTP verified when CUSTOMER_OTP_ENABLED === 'true')
-router.post('/redeem/confirm', authenticateCustomer, async (req, res) => {
+router.post('/redeem/confirm', authenticateCustomer, requireOpenRewardClaims, async (req, res) => {
   try {
     const { otp, claimType, packageTier, pointsToRedeem, note } = req.body || {};
     const otpActive = isOtpEnabled();
