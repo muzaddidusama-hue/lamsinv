@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
+import { formatBillDate } from './_billDate.js';
 import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
 import {
   buildCustomerPortalUrl,
@@ -399,7 +400,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     const { data: chalan, error: chalanErr } = await req.supabaseAdmin
       .from('chalans')
       .select(`
-        id, chalan_no, bill_no, status, total_amount, phone, customer_id, customer_name, is_in_house,
+        id, chalan_no, bill_no, status, total_amount, phone, customer_id, customer_name, is_in_house, created_at,
         customers (phone, name),
         chalan_items (id, quantity, total_price, is_replace, products (id, name, model, category, watt, description))
       `)
@@ -480,6 +481,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       ? chalan.customer_name
       : (chalan.customers?.name || 'Customer');
     const refNo = chalan.bill_no || chalan.chalan_no || '';
+    const billDate = formatBillDate(chalan.created_at);
     const portalUrl = phoneNorm ? buildCustomerPortalUrl(phoneNorm.local11) : '';
 
     const message = [
@@ -487,6 +489,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       `Dear ${customerName},`,
       'Your purchase has been completed successfully.',
       ...(refNo ? [`Bill No. #${refNo}`] : []),
+      ...(billDate ? [`Bill Date: ${billDate}`] : []),
       '',
       'Purchase Details',
       ...purchasedItems,
