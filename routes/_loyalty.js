@@ -6,6 +6,7 @@ import { normalizeBdPhone } from './_sms.js';
 export const DEFAULT_LOYALTY_SETTINGS = {
   id: 1,
   points_per_inverter: 100,
+  inverter_model_points: {},
   bdt_per_point: 1,
   min_cash_redeem_points: 100,
   silver_target_points: 500,
@@ -159,6 +160,7 @@ export async function getLoyaltySettings(supabaseAdmin) {
       ...DEFAULT_LOYALTY_SETTINGS,
       ...data,
       points_per_inverter: Number(data.points_per_inverter) || 0,
+      inverter_model_points: data.inverter_model_points || {},
       bdt_per_point: Number(data.bdt_per_point) || 0,
       min_cash_redeem_points: Number(data.min_cash_redeem_points) || 0,
       silver_target_points: Number(data.silver_target_points) || 500,
@@ -242,6 +244,15 @@ export async function findCustomerDataByPhone(supabaseAdmin, rawPhone) {
   };
 }
 
+export function inverterModelKey(product) {
+  return JSON.stringify([product?.name, product?.model].map(value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')));
+}
+
+export function inverterPointsPerUnit(product, settings) {
+  const value = settings.inverter_model_points?.[inverterModelKey(product)];
+  return Number.isInteger(value) && value >= 0 ? value : (Number(settings.points_per_inverter) || 0);
+}
+
 export function computeLoyaltySummary(chalans, redemptions, settings) {
   const pointsPerInverter = Number(settings.points_per_inverter) || 0;
   const bdtPerPoint = Number(settings.bdt_per_point) || 0;
@@ -271,7 +282,7 @@ export function computeLoyaltySummary(chalans, redemptions, settings) {
       const isInv = isInverterProduct(item.products);
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
       const isEligible = isCounted && isAfterStartDate && !isRep && itemTotal > 0 && isInv;
-      const itemPoints = isEligible ? qty * pointsPerInverter : 0;
+      const itemPoints = isEligible ? qty * inverterPointsPerUnit(item.products, settings) : 0;
 
       if (isEligible) {
         chalanInverters += qty;

@@ -38,6 +38,8 @@ const LoyaltyAdmin = () => {
   // Customers list & search states
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [missingPhoneOnly, setMissingPhoneOnly] = useState(false);
+  const [inverterModels, setInverterModels] = useState([]);
   const [editingPhoneKey, setEditingPhoneKey] = useState('');
   const [phoneDraft, setPhoneDraft] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
@@ -74,11 +76,13 @@ const LoyaltyAdmin = () => {
     setLoading(true);
     setError('');
     try {
-      const [customersRes, settingsRes, claimsRes] = await Promise.all([
+      const [customersRes, settingsRes, claimsRes, modelsRes] = await Promise.all([
         adminApiFetch('/loyalty/customers'),
         adminApiFetch('/loyalty/settings'),
-        adminApiFetch(`/loyalty/redemptions${statusFilter ? `?status=${statusFilter}` : ''}`)
+        adminApiFetch(`/loyalty/redemptions${statusFilter ? `?status=${statusFilter}` : ''}`),
+        adminApiFetch('/loyalty/inverter-models')
       ]);
+      setInverterModels(modelsRes.models || []);
       setCustomers(customersRes.customers || []);
       if (settingsRes.settings) {
         setSettings({
@@ -103,11 +107,9 @@ const LoyaltyAdmin = () => {
 
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter((c) =>
-      `${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(q)
-    );
-  }, [customers, customerSearch]);
+    return customers.filter(c => (!missingPhoneOnly || !String(c.phone || '').trim()) &&
+      (!q || `${c.name || ''} ${c.phone || ''} ${c.address || ''}`.toLowerCase().includes(q)));
+  }, [customers, customerSearch, missingPhoneOnly]);
 
   const openCustomerDetail = async (cust) => {
     if (!cust?.phone) {
@@ -264,6 +266,13 @@ const LoyaltyAdmin = () => {
               />
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
             </div>
+            <button
+              type="button"
+              onClick={() => setMissingPhoneOnly(value => !value)}
+              className={`px-4 py-3 rounded-2xl text-xs font-black ${missingPhoneOnly ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
+            >
+              নম্বর ছাড়া কাস্টমার ({customers.filter(c => !String(c.phone || '').trim()).length})
+            </button>
             <button
               onClick={() => void loadAll()}
               className="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black shrink-0"
@@ -470,6 +479,24 @@ const LoyaltyAdmin = () => {
         </div>
       ) : (
         <form onSubmit={handleSaveSettings} className="bg-white rounded-3xl border border-slate-200 p-6 space-y-6">
+          <section className="space-y-3">
+            <h2 className="text-lg font-black text-slate-900">ইনভার্টার মডেল অনুযায়ী পয়েন্ট</h2>
+            <p className="text-xs text-slate-500">খালি রাখলে প্রতি ইনভার্টারের সাধারণ পয়েন্ট প্রযোজ্য হবে। পয়েন্ট পরিবর্তনে পুরোনো বিলের হিসাবও বদলাবে।</p>
+            <div className="max-h-80 overflow-y-auto space-y-2">
+              {inverterModels.map(model => <label key={model.key} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-sm font-bold">
+                <span>{model.name} {model.model}</span>
+                <input type="number" min="0" max="1000000" step="1" placeholder={String(settings.points_per_inverter)}
+                  value={settings.inverter_model_points?.[model.key] ?? ''}
+                  onChange={e => {
+                    const points = { ...settings.inverter_model_points };
+                    if (e.target.value === '') delete points[model.key];
+                    else points[model.key] = Number(e.target.value);
+                    setSettings({ ...settings, inverter_model_points: points });
+                  }} className="w-28 rounded-lg border bg-white p-2 text-right" />
+              </label>)}
+              {inverterModels.length === 0 && <p className="text-xs text-slate-500">ইনভার্টার পাওয়া যায়নি।</p>}
+            </div>
+          </section>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">প্রতি ইনভার্টারে পয়েন্ট</label>

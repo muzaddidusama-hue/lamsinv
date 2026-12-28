@@ -9,10 +9,34 @@ import {
   computeLoyaltySummary,
   findCustomerDataByPhone,
   getLoyaltySettings,
+  inverterPointsPerUnit,
+  inverterModelKey,
   isInverterProduct
 } from './_loyalty.js';
 
 export const router = express.Router();
+
+async function fetchAllPages(makeQuery) {
+  const data = [];
+  for (let start = 0; ; start += 1000) {
+    const page = await makeQuery().range(start, start + 999);
+    if (page.error) return { data: null, error: page.error };
+    data.push(...(page.data || []));
+    if ((page.data || []).length < 1000) return { data, error: null };
+  }
+}
+
+router.get('/inverter-models', authenticateEmployee, async (req, res) => {
+  const result = await fetchAllPages(() => req.supabaseAdmin.from('products')
+    .select('id, name, model, category, watt, description').order('id'));
+  if (result.error) return res.status(500).json({ error: 'ইনভার্টার তালিকা লোড করা যায়নি।' });
+  const models = new Map();
+  for (const product of result.data.filter(isInverterProduct)) {
+    const key = inverterModelKey(product);
+    if (!models.has(key)) models.set(key, { key, name: product.name, model: product.model });
+  }
+  return res.json({ models: [...models.values()].sort((a, b) => `${a.name} ${a.model}`.localeCompare(`${b.name} ${b.model}`)) });
+});
 
 // Get loyalty settings (any authenticated employee can read)
 router.get('/settings', authenticateEmployee, async (req, res) => {
@@ -29,9 +53,15 @@ router.get('/settings', authenticateEmployee, async (req, res) => {
 router.put('/settings', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
   try {
     const body = req.body || {};
+    const modelPoints = body.inverter_model_points || {};
+    if (typeof modelPoints !== 'object' || Array.isArray(modelPoints) || Object.entries(modelPoints).some(([key, points]) =>
+      key.length > 500 || !Number.isInteger(points) || points < 0 || points > 1000000)) {
+      return res.status(400).json({ error: 'মডেল পয়েন্ট সঠিক পূর্ণসংখ্যা দিন।' });
+    }
     const payload = {
       id: 1,
       points_per_inverter: Math.max(0, Math.floor(Number(body.points_per_inverter) || 0)),
+      inverter_model_points: modelPoints,
       bdt_per_point: Math.max(0, Number(body.bdt_per_point) || 0),
       min_cash_redeem_points: Math.max(0, Math.floor(Number(body.min_cash_redeem_points) || 0)),
       silver_target_points: Math.max(1, Math.floor(Number(body.silver_target_points) || 500)),
@@ -72,21 +102,21 @@ router.get('/customers', authenticateEmployee, async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const [settings, customersRes, chalansRes, redemptionsRes] = await Promise.all([
       getLoyaltySettings(req.supabaseAdmin),
-      req.supabaseAdmin.from('customers').select('id, name, phone, address, created_at').limit(5000),
-      req.supabaseAdmin
+      fetchAllPages(() => req.supabaseAdmin.from('customers').select('id, name, phone, address, created_at').order('id')),
+      fetchAllPages(() => req.supabaseAdmin
         .from('chalans')
         .select(`
           id, chalan_no, bill_no, status, total_amount, customer_id, customer_name, phone, address, is_in_house, created_at,
           chalan_items (id, product_id, quantity, unit_price, total_price, is_replace, products (id, name, model, category, watt, description))
         `)
         .eq('is_in_house', false)
-        .order('created_at', { ascending: false })
-        .limit(5000),
-      req.supabaseAdmin.from('customer_redemptions').select('*').limit(5000)
+        .order('id')),
+      fetchAllPages(() => req.supabaseAdmin.from('customer_redemptions').select('*').order('id'))
     ]);
 
     if (customersRes.error) throw customersRes.error;
     if (chalansRes.error) throw chalansRes.error;
+    if (redemptionsRes.error) throw redemptionsRes.error;
 
     const customerById = new Map();
     const groups = new Map();
@@ -447,7 +477,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
 
     let orderPoints = 0;
     for (const item of inverterItems) {
-      orderPoints += (Number(item.quantity) || 0) * settings.points_per_inverter;
+      orderPoints += (Number(item.quantity) || 0) * inverterPointsPerUnit(item.products, settings);
     }
 
     // Compute updated total available points for the customer
