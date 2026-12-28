@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import lamsLogo from '../assets/lams-logo.webp';
+import RewardPointsTable from './RewardPointsTable';
 
 const TOKEN_STORAGE_KEY = 'lams_customer_token';
 
@@ -526,18 +527,6 @@ const CustomerDashboard = () => {
               </div>
             </div>
 
-            <section className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
-              <h3 className="text-lg font-black text-slate-900">রিওয়ার্ড পয়েন্ট তালিকা</h3>
-              <p className="text-sm font-medium text-slate-600">রিওয়ার্ড পয়েন্ট শুধুমাত্র ইনভার্টারের ক্ষেত্রে প্রযোজ্য। ইনভার্টারভেদে রিওয়ার্ড পয়েন্ট ভিন্ন। নিচে মডেলভিত্তিক রিওয়ার্ড পয়েন্ট তালিকা দেখুন।</p>
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {rewardModels.map(model => <div key={model.key} className="flex justify-between gap-3 p-3 text-sm">
-                  <span className="font-bold text-slate-800">{model.name} {model.model}</span>
-                  <span className="font-black text-emerald-700">{model.points} পয়েন্ট / পিস</span>
-                </div>)}
-                {!rewardModels.length && <p className="p-3 text-sm text-slate-500">ইনভার্টার তালিকা পাওয়া যায়নি।</p>}
-              </div>
-            </section>
-
             {claimsOpen && <>
             {/* Tier Progress & Reward Packages */}
             <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-5">
@@ -774,6 +763,7 @@ const CustomerDashboard = () => {
                 )}
               </div>
             </div>
+            <RewardPointsTable models={rewardModels} />
           </>
         )}
       </main>
