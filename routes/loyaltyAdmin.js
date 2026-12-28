@@ -466,7 +466,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       }
     }
 
-    const purchasedItems = items
+    const purchasedItems = (inverterItems.length ? inverterItems : items)
       .filter((item) => {
         const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
         return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0;
@@ -476,6 +476,10 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
         const pName = formatSmsProductName(item.products, overrides.get(String(item.id)));
         return `${qty}Pcs of ${pName}`;
       });
+    const otherItems = inverterItems.length ? items.filter(item => {
+      const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
+      return !isRep && Number(item.quantity) > 0 && Number(item.total_price) > 0 && !isInverterProduct(item.products);
+    }).map(item => `${Number(item.quantity)}Pcs of ${formatSmsProductName(item.products, overrides.get(String(item.id)))}`) : [];
 
     const customerName = (chalan.customer_name && chalan.customer_name !== 'Walk-in')
       ? chalan.customer_name
@@ -489,12 +493,12 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       `Dear ${customerName},`,
       'Your purchase has been completed successfully.',
       ...(refNo ? [`Bill No. #${refNo}`] : []),
-      ...(billDate ? [`Bill Date: ${billDate}`] : []),
+      ...(billDate ? [`Bill Date #${billDate}`] : []),
       '',
-      'Purchase Details',
+      inverterItems.length ? 'Inverter Details' : 'Purchase Details',
       ...purchasedItems,
-      '',
-      `Bill Amount: BDT ${Number(chalan.total_amount).toLocaleString('en-US')}`,
+      ...(otherItems.length ? ['', 'Other Items', ...otherItems] : []),
+      ...(!inverterItems.length || otherItems.length ? ['', `Bill Amount: BDT ${Number(chalan.total_amount).toLocaleString('en-US')}`] : []),
       ...(inverterItems.length ? [
         '',
         `Reward Points Earned: ${orderPoints}`,
