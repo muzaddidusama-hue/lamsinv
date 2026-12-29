@@ -3,7 +3,7 @@ import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
 import { formatBillDate } from './_billDate.js';
 import { formatOrderSms } from './_orderSmsFormat.js';
-import { formatSmsProductName, isSolarPanel, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
+import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
 import {
   buildCustomerPortalUrl,
   computeLoyaltySummary,
@@ -457,10 +457,6 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .slice(0, 500)
       .map(entry => [String(entry?.chalanItemId), parseSmsWatt(entry?.watt)])
       .filter(([, watt]) => watt));
-    const inverterItems = items.filter((item) => {
-      const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
-      return !isRep && (Number(item.quantity) || 0) > 0 && (Number(item.total_price) || 0) > 0 && isInverterProduct(item.products);
-    });
 
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
     const phoneNorm = normalizeBdPhone(rawPhone);
@@ -478,18 +474,18 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
       return !isRep && Number(item.quantity) > 0 && Number(item.total_price) > 0;
     });
-    const line = item => `${Number(item.quantity)}Pcs of ${formatSmsProductName(item.products, overrides.get(String(item.id)))}`;
-    const otherLines = paidItems.filter(item => !isInverterProduct(item.products)).map(line);
+    const productLines = paidItems.map(item => {
+      const qty = Number(item.quantity);
+      return `${qty} ${qty === 1 ? 'Pc' : 'Pcs'} of ${formatSmsProductName(item.products, overrides.get(String(item.id)))}`;
+    });
     const customerName = (chalan.customer_name && chalan.customer_name !== 'Walk-in')
       ? chalan.customer_name
       : (chalan.customers?.name || 'Customer');
     const message = formatOrderSms({
       customerName,
+      refNo: chalan.bill_no || chalan.chalan_no,
       billDate: formatBillDate(chalan.created_at),
-      inverterLines: inverterItems.map(line),
-      otherLines,
-      allPanels: paidItems.length > 0 && paidItems.every(item => isSolarPanel(item.products)),
-      amount: chalan.total_amount
+      productLines
     });
     await sendBulkSmsBd({ to: targetPhone, message });
     return res.json({ success: true, sentTo: targetPhone });
