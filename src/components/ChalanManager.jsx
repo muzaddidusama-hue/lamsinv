@@ -121,7 +121,7 @@ const ChalanManager = () => {
         .eq('id', chalan.id);
 
       if (error) throw error;
-      notifyOrderUpdateSms(chalan.id);
+      notifyOrderUpdateSms(chalan.id, [], billNo);
 
       // 🔴 inv_sl টেবিলে বিল নম্বর সিঙ্ক করা
       if (chalan.chalan_no) {

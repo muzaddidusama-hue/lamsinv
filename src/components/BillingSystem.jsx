@@ -511,7 +511,7 @@ const addToCart = () => {
       });
 
       if (isDirectPaidBill) {
-        notifyOrderUpdateSms(chalanData.id, itemsForPrint);
+        notifyOrderUpdateSms(chalanData.id, itemsForPrint, finalBillNo);
       }
 
       if (isDirectPaidBill) {
@@ -569,7 +569,7 @@ const handleQuickBillConfirm = async () => {
       });
       
       await logAction("Bill Created", `Bill No: ${finalBillNo} created. Payment: ${paymentMethod}. Total: ${generatedData.chalan.total_amount} Tk`);
-      notifyOrderUpdateSms(generatedData.chalan.id, generatedData.items);
+      notifyOrderUpdateSms(generatedData.chalan.id, generatedData.items, finalBillNo);
       
       alert(`✅ বিল তৈরি হয়েছে! নং: ${finalBillNo}`);
       

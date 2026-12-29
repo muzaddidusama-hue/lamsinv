@@ -1,5 +1,12 @@
 import process from 'node:process';
 
+export class SmsSendError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /**
  * Normalizes a Bangladeshi mobile number into 11-digit local (01XXXXXXXXX)
  * and 13-digit international (8801XXXXXXXXX) formats.
@@ -34,16 +41,20 @@ export async function sendBulkSmsBd({ to, message }) {
   const senderId = (process.env.BULKSMSBD_SENDER_ID || '').trim();
 
   if (!apiKey || !senderId) {
-    throw new Error('BulkSMSBD API is not configured. Set BULKSMSBD_API_KEY and BULKSMSBD_SENDER_ID in .env.');
+    throw new SmsSendError('BulkSMSBD API key বা Sender ID সেট করা নেই।', 'configuration');
   }
 
   const normalized = normalizeBdPhone(to);
   if (!normalized) {
-    throw new Error('Invalid Bangladeshi mobile number.');
+    throw new SmsSendError('মোবাইল নম্বর সঠিক নয়।', 'invalid_phone');
   }
 
-  const response = await fetch('https://bulksmsbd.net/api/smsapi', {
+  let response;
+  let rawText;
+  try {
+    response = await fetch('https://bulksmsbd.net/api/smsapi', {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       api_key: apiKey,
@@ -52,9 +63,13 @@ export async function sendBulkSmsBd({ to, message }) {
       number: normalized.intl13,
       message: String(message || '').trim()
     })
-  });
-
-  const rawText = await response.text();
+    });
+    rawText = await response.text();
+  } catch (error) {
+    throw new SmsSendError(error.name === 'TimeoutError'
+      ? 'BulkSMSBD সময়মতো উত্তর দেয়নি। ডেলিভারি অবস্থা যাচাই করে আবার চেষ্টা করুন।'
+      : 'BulkSMSBD সার্ভারের সঙ্গে যোগাযোগ করা যায়নি। ডেলিভারি অবস্থা যাচাই করুন।', 'network');
+  }
   let data = {};
   try {
     data = JSON.parse(rawText);
@@ -64,8 +79,8 @@ export async function sendBulkSmsBd({ to, message }) {
 
   const code = data.response_code == null ? NaN : Number(data.response_code);
   if (!response.ok || code !== 202) {
-    const errMsg = data.error_message || data.message || rawText || `BulkSMSBD returned HTTP ${response.status}`;
-    throw new Error(`BulkSMSBD Error${Number.isFinite(code) ? ` (${code})` : ''}: ${errMsg}`);
+    const errMsg = data.error_message || data.message || `HTTP ${response.status}`;
+    throw new SmsSendError(`BulkSMSBD SMS গ্রহণ করেনি${Number.isFinite(code) ? ` (${code})` : ''}। ${String(errMsg).slice(0, 250)}`, 'provider');
   }
 
   return {

@@ -4,7 +4,8 @@ import { supabase } from '../supabaseClient';
 import { printChallan } from '../utils/printChalan';
 import { printBill } from '../utils/printBill';
 import { downloadPDF } from '../utils/pdfGenerator';
-import { notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
+import { getSmsSkipReason, notifyOrderUpdateSms } from '../utils/orderSmsNotifier';
+import { adminApiFetch } from '../utils/adminApi';
 
 const BillManager = () => {
   const location = useLocation();
@@ -23,6 +24,28 @@ const BillManager = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [resendingSmsId, setResendingSmsId] = useState(null);
+  const [resendNotice, setResendNotice] = useState(null);
+
+  async function handleResendSms(record) {
+    const ref = record.bill_no || record.chalan_no || record.id;
+    if (!window.confirm(`বিল #${ref} এর SMS আবার পাঠাবেন? আগের SMS পৌঁছে থাকলে এটি দ্বিতীয়বার যাবে। বর্তমান SMS রাউটিং সেটিংস ও সেভ করা পণ্যের নাম ব্যবহার হবে।`)) return;
+    setResendingSmsId(record.id);
+    setResendNotice(null);
+    try {
+      const result = await adminApiFetch('/loyalty/notify-order', {
+        method: 'POST',
+        body: JSON.stringify({ chalanId: record.id })
+      });
+      setResendNotice(result.skipped
+        ? { error: true, text: `বিল #${ref} — ${getSmsSkipReason(result.reason)}` }
+        : { error: false, text: `বিল #${ref} — SMS প্রোভাইডার গ্রহণ করেছে।` });
+    } catch (error) {
+      setResendNotice({ error: true, text: `বিল #${ref} — ${error.code ? error.message : 'ফলাফল নিশ্চিত করা যায়নি। আবার পাঠানোর আগে ডেলিভারি যাচাই করুন।'}` });
+    } finally {
+      setResendingSmsId(null);
+    }
+  }
 
   const getRecordDay = (record) => record.created_at
     ? new Date(record.created_at).toLocaleDateString('en-CA')
@@ -174,7 +197,7 @@ const BillManager = () => {
       if (error) throw error;
       if (['paid', 'completed'].includes(String(editForm.status || '').toLowerCase()) &&
           !['paid', 'completed'].includes(String(editForm.original_status || '').toLowerCase())) {
-        notifyOrderUpdateSms(editForm.id);
+        notifyOrderUpdateSms(editForm.id, [], editForm.bill_no || editForm.chalan_no);
       }
       
       alert('✅ আপডেট সফল হয়েছে!');
@@ -268,6 +291,10 @@ const BillManager = () => {
         </button>
       </div>
 
+      {resendNotice && <div role={resendNotice.error ? 'alert' : 'status'} className={`mb-3 flex items-start justify-between gap-3 rounded-xl p-3 text-sm font-bold ${resendNotice.error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+        <span>{resendNotice.text}</span>
+        <button type="button" onClick={() => setResendNotice(null)} aria-label="বার্তা বন্ধ করুন">×</button>
+      </div>}
       {/* 📋 মেইন ডাটা টেবিল */}
       <div className="bg-white border rounded-[2rem] shadow-sm overflow-hidden animate-in fade-in duration-300">
         <div className="overflow-x-auto custom-scrollbar min-h-[400px]">
@@ -329,6 +356,10 @@ const BillManager = () => {
                       <button onClick={() => openEditModal(record)} className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-900 hover:text-white transition-colors">
                         এডিট
                       </button>
+                      {['paid', 'completed'].includes(String(record.status).toLowerCase()) && !checkIsTransfer(record.is_in_house) && Number(record.total_amount) > 0 &&
+                        <button type="button" disabled={resendingSmsId !== null} onClick={() => handleResendSms(record)} className="px-3 py-1.5 bg-amber-50 text-amber-700 rounded-lg text-xs font-bold hover:bg-amber-600 hover:text-white disabled:opacity-50">
+                          {resendingSmsId === record.id ? 'পাঠানো হচ্ছে...' : 'SMS রিসেন্ড'}
+                        </button>}
                     </td>
                   </tr>
                 ))

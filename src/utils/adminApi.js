@@ -12,6 +12,11 @@ export async function adminApiFetch(path, options = {}) {
     }
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(data.error || `Request failed (${response.status}).`);
+    error.code = data.code;
+    error.billRef = data.billRef;
+    throw error;
+  }
   return data;
 }

@@ -1,6 +1,6 @@
 import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
-import { normalizeBdPhone, sendBulkSmsBd } from './_sms.js';
+import { normalizeBdPhone, sendBulkSmsBd, SmsSendError } from './_sms.js';
 import { formatBillDate } from './_billDate.js';
 import { formatOrderSms } from './_orderSmsFormat.js';
 import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
@@ -418,6 +418,7 @@ router.patch('/redemptions/:id', authenticateEmployee, requireRole('Admin', 'CEO
 
 // Send automatic order update SMS when an order/bill is created as paid or updated to paid
 router.post('/notify-order', authenticateEmployee, async (req, res) => {
+  let billRef = String(req.body?.chalanId || '');
   try {
     const { chalanId, smsWattOverrides = [] } = req.body || {};
     if (!chalanId) return res.status(400).json({ error: 'Missing chalanId.' });
@@ -438,6 +439,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       .maybeSingle();
 
     if (chalanErr) throw chalanErr;
+    billRef = String(chalan?.bill_no || chalan?.chalan_no || billRef);
     const isInHouse = chalan?.is_in_house === true || String(chalan?.is_in_house || '').toLowerCase() === 'true';
     if (!chalan || isInHouse) {
       return res.json({ success: true, skipped: true, reason: 'In-house or missing chalan.' });
@@ -492,7 +494,11 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     return res.json({ success: true, sentTo: targetPhone });
   } catch (err) {
     console.error('[Order Update SMS Error]:', err.message);
-    return res.status(500).json({ error: err.message || 'অর্ডার SMS পাঠানো যায়নি।' });
+    return res.status(err instanceof SmsSendError ? 502 : 500).json({
+      error: err instanceof SmsSendError ? err.message : 'SMS প্রক্রিয়াকরণে সমস্যা হয়েছে। সার্ভার লগ দেখুন।',
+      code: err instanceof SmsSendError ? err.code : 'internal',
+      billRef
+    });
   }
 });
 

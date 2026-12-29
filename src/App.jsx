@@ -109,18 +109,14 @@ const RoleRoute = ({ userRole, allowedRoles, children }) => {
 };
 
 function App() {
-  const [smsNotice, setSmsNotice] = useState('');
+  const [smsNotices, setSmsNotices] = useState([]);
   useEffect(() => {
-    let timer;
     const onSmsStatus = (event) => {
-      setSmsNotice(event.detail);
-      clearTimeout(timer);
-      timer = setTimeout(() => setSmsNotice(''), 12000);
+      setSmsNotices(prev => [...prev, { id: crypto.randomUUID(), message: event.detail }]);
     };
     window.addEventListener('order-sms-status', onSmsStatus);
     return () => {
       window.removeEventListener('order-sms-status', onSmsStatus);
-      clearTimeout(timer);
     };
   }, []);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -250,7 +246,12 @@ function App() {
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-slate-50" style={{ fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
-        {smsNotice && <div role="alert" className="fixed bottom-5 right-5 z-[250] max-w-sm rounded-xl bg-red-700 p-4 text-sm font-semibold text-white shadow-xl">{smsNotice}</div>}
+        {smsNotices.length > 0 && <div className="fixed bottom-5 right-5 z-[250] flex max-h-[70vh] w-[min(24rem,90vw)] flex-col gap-2 overflow-y-auto">
+          {smsNotices.map(notice => <div key={notice.id} role="alert" className="flex items-start gap-3 rounded-xl bg-red-700 p-4 text-sm font-semibold text-white shadow-xl">
+            <span className="flex-1">{notice.message}</span>
+            <button type="button" aria-label="SMS নোটিফিকেশন বন্ধ করুন" onClick={() => setSmsNotices(prev => prev.filter(item => item.id !== notice.id))} className="rounded px-1">×</button>
+          </div>)}
+        </div>}
         
         {/* পাসওয়ার্ড রিকভারি মডাল (সবার উপরে দেখাবে) */}
         {recoveryMode && (

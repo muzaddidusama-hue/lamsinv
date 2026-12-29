@@ -440,7 +440,7 @@ const addToCart = () => {
       });
 
       setGeneratedData({ chalan: chalanData, customer: customerData, items: itemsForPrint });
-      notifyOrderUpdateSms(chalanData.id, itemsForPrint);
+      notifyOrderUpdateSms(chalanData.id, itemsForPrint, finalBillNo);
       setShowSuccessModal(true);
       setSelectedCustomerId(null);
       setCart([]); setPhone(''); setName(''); setAddress(''); setIsManualBill(true); setManualBillNo(''); setPaymentMethod('Bank'); setManualDate(new Date().toISOString());
