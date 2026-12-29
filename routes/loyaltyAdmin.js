@@ -485,7 +485,8 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       customerName,
       refNo: chalan.bill_no || chalan.chalan_no,
       billDate: formatBillDate(chalan.created_at),
-      productLines
+      productLines,
+      amount: chalan.total_amount
     });
     await sendBulkSmsBd({ to: targetPhone, message });
     return res.json({ success: true, sentTo: targetPhone });
