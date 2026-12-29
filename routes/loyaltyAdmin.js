@@ -9,7 +9,6 @@ import {
   computeLoyaltySummary,
   findCustomerDataByPhone,
   getLoyaltySettings,
-  inverterPointsPerUnit,
   inverterModelKey,
   isInverterProduct
 } from './_loyalty.js';
@@ -475,28 +474,6 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       return res.json({ success: true, skipped: true, reason: 'No valid Bangladeshi phone number on chalan.' });
     }
 
-    let orderPoints = 0;
-    for (const item of inverterItems) {
-      orderPoints += (Number(item.quantity) || 0) * inverterPointsPerUnit(item.products, settings);
-    }
-
-    // Compute updated total available points for the customer
-    let totalAvailablePoints = orderPoints;
-    if (phoneNorm) {
-      try {
-        const [customerData, redemptionsRes] = await Promise.all([
-          findCustomerDataByPhone(req.supabaseAdmin, phoneNorm.local11),
-          req.supabaseAdmin.from('customer_redemptions').select('*').eq('customer_phone', phoneNorm.local11)
-        ]);
-        if (customerData?.exists) {
-          const { summary } = computeLoyaltySummary(customerData.chalans, redemptionsRes.data || [], settings);
-          totalAvailablePoints = summary.availablePoints;
-        }
-      } catch {
-        // Fallback to orderPoints if summary fails
-      }
-    }
-
     const paidItems = items.filter(item => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
       return !isRep && Number(item.quantity) > 0 && Number(item.total_price) > 0;
@@ -506,21 +483,16 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     const customerName = (chalan.customer_name && chalan.customer_name !== 'Walk-in')
       ? chalan.customer_name
       : (chalan.customers?.name || 'Customer');
-    const phone = phoneNorm ? buildCustomerPortalUrl(phoneNorm.local11) : '';
     const message = formatOrderSms({
       customerName,
-      refNo: chalan.bill_no || chalan.chalan_no || '',
       billDate: formatBillDate(chalan.created_at),
       inverterLines: inverterItems.map(line),
       otherLines,
       allPanels: paidItems.length > 0 && paidItems.every(item => isSolarPanel(item.products)),
-      amount: chalan.total_amount,
-      orderPoints,
-      totalPoints: totalAvailablePoints,
-      portalUrl: phone
+      amount: chalan.total_amount
     });
     await sendBulkSmsBd({ to: targetPhone, message });
-    return res.json({ success: true, sentTo: targetPhone, orderPoints, totalAvailablePoints });
+    return res.json({ success: true, sentTo: targetPhone });
   } catch (err) {
     console.error('[Order Update SMS Error]:', err.message);
     return res.status(500).json({ error: err.message || 'অর্ডার SMS পাঠানো যায়নি।' });
