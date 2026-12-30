@@ -2,6 +2,7 @@ import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd, SmsSendError } from './_sms.js';
 import { sendLoggedSms } from './_smsLog.js';
+import { isCustomerBillSmsActive } from './_smsRouting.js';
 import { formatBillDate } from './_billDate.js';
 import { formatOrderSms } from './_orderSmsFormat.js';
 import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
@@ -527,7 +528,7 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
     const phoneNorm = normalizeBdPhone(rawPhone);
 
-    const customerRouting = Date.now() >= new Date('2027-01-01T00:00:00+06:00').getTime();
+    const customerRouting = isCustomerBillSmsActive(chalan.created_at);
     const { data: company, error: companyError } = await req.supabaseAdmin
       .from('sms_company_recipients').select('phone, enabled');
     if (companyError) throw new Error('SMS কোম্পানি টগল লোড হয়নি।');

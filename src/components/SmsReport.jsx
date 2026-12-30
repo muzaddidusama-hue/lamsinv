@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminApiFetch } from '../utils/adminApi';
-
-const statusLabels = { accepted: 'প্রোভাইডার গ্রহণ করেছে', failed: 'ব্যর্থ', unknown: 'অনিশ্চিত', pending: 'অপেক্ষমাণ' };
+import { panel, secondary, SmsHeading, StatusBadge } from './SmsUi';
 
 export default function SmsReport({ kind = 'bill' }) {
   const [logs, setLogs] = useState([]);
@@ -43,35 +42,43 @@ export default function SmsReport({ kind = 'bill' }) {
     finally { await load(); setBusy(false); }
   }
 
-  return <section className="mx-auto max-w-6xl space-y-5 p-4 md:p-8">
-    <h1 className="text-2xl font-black text-slate-800">{kind === 'bill' ? 'বিল SMS রিপোর্ট' : 'বাল্ক SMS রিপোর্ট'}</h1>
-    {kind === 'bill' && <div className="space-y-3 rounded-2xl border bg-white p-5">
-      <h2 className="font-bold">কোম্পানির চেকিং নম্বর</h2>
-      <p className="text-sm text-slate-500">১ জানুয়ারি ২০২৭ থেকে কাস্টমার ও চালু থাকা কোম্পানি নম্বরগুলো SMS পাবে। এর আগে আগের মতো শুধু প্রথম কোম্পানি নম্বরে যাবে।</p>
-      {recipients.map(item => <label key={item.phone} className="flex items-center gap-3">
-        <input type="checkbox" checked={item.enabled} disabled={busy} onChange={e => toggle(item.phone, e.target.checked)} />
-        <span>{item.phone} · {item.enabled ? 'চালু' : 'বন্ধ'}</span>
+  return <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+    <SmsHeading title={kind === 'bill' ? 'বিল SMS রিপোর্ট' : 'বাল্ক SMS রিপোর্ট'}
+      subtitle="প্রাপকভিত্তিক বার্তা ও পাঠানোর অবস্থা দেখুন।"
+      action={<button type="button" disabled={loading || busy} onClick={load} className={secondary}>রিফ্রেশ</button>} />
+    {kind === 'bill' && <div className={`${panel} space-y-4 p-5`}>
+      <div><h2 className="font-black text-slate-800">কোম্পানির চেকিং নম্বর</h2>
+        <p className="mt-1 text-sm text-slate-500">প্রতিটি নম্বরের SMS কপি আলাদাভাবে চালু বা বন্ধ করুন।</p></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+      {recipients.map(item => <label key={item.phone} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <span><span className="block font-bold text-slate-800">{item.phone}</span><span className="text-xs text-slate-500">{item.enabled ? 'SMS চালু' : 'SMS বন্ধ'}</span></span>
+        <span className="relative inline-flex">
+          <input type="checkbox" className="peer sr-only" checked={item.enabled} disabled={busy} onChange={e => toggle(item.phone, e.target.checked)} />
+          <span className="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-[#ea3838] peer-focus-visible:ring-4 peer-focus-visible:ring-red-200" />
+          <span className="pointer-events-none absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+        </span>
       </label>)}
+      </div>
     </div>}
     {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{notice}</p>}
-    <div className="space-y-3 rounded-2xl border bg-white p-4">
-      <button type="button" disabled={loading || busy} onClick={load} className="rounded-lg bg-slate-100 px-3 py-2 font-bold">রিফ্রেশ</button>
+    <div className={`${panel} space-y-3 p-4 md:p-5`}>
+      <h2 className="text-lg font-black text-slate-800">পাঠানোর ইতিহাস</h2>
       {loading ? <p>লোড হচ্ছে...</p> : logs.length === 0 ? <p>এখনো কোনো SMS লগ নেই।</p> : logs.map(log =>
-        <article key={log.id} className="space-y-2 rounded-xl border p-3">
+        <article key={log.id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/40 p-4">
           <div className="flex flex-wrap items-center gap-3 text-sm font-bold">
             {kind === 'bill' && <span>বিল #{log.bill_ref || '—'}</span>}
             <span>{log.phone}</span>
             <span>{log.recipient_type === 'company' ? 'কোম্পানি' : log.recipient_type === 'customer' ? 'কাস্টমার' : 'ম্যানুয়াল'}</span>
-            <span>{statusLabels[log.status] || log.status}</span>
+            <StatusBadge status={log.status} />
             <span className="font-normal text-slate-500">{new Date(log.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}</span>
           </div>
-          <p className="whitespace-pre-wrap break-words text-sm">{log.message}</p>
+          <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-sm text-slate-700">{log.message}</p>
           {log.reason && <p className="text-sm text-red-700">{log.reason}</p>}
-          <button type="button" disabled={busy} onClick={() => resend(log)} className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">SMS রিসেন্ড</button>
+          <button type="button" disabled={busy} onClick={() => resend(log)} className={secondary}>SMS রিসেন্ড</button>
         </article>)}
       <div className="flex gap-3">
-        <button disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 50))}>আগের পাতা</button>
-        <button disabled={logs.length < 50 || loading} onClick={() => setOffset(offset + 50)}>পরের পাতা</button>
+        <button className={secondary} disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 50))}>আগের পাতা</button>
+        <button className={secondary} disabled={logs.length < 50 || loading} onClick={() => setOffset(offset + 50)}>পরের পাতা</button>
       </div>
     </div>
   </section>;
