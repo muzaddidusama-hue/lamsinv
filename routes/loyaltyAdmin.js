@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd, SmsSendError } from './_sms.js';
+import { sendLoggedSms } from './_smsLog.js';
 import { formatBillDate } from './_billDate.js';
 import { formatOrderSms } from './_orderSmsFormat.js';
 import { formatSmsProductName, parseSmsWatt } from '../src/utils/solarPanelDisplay.js';
@@ -23,13 +24,58 @@ router.post('/bulk-sms', authenticateEmployee, requireRole('Admin', 'CEO'), asyn
     return res.status(400).json({ error: 'সঠিক নম্বর এবং ২০০০ অক্ষরের মধ্যে বার্তা দিন।' });
   }
   try {
-    await sendBulkSmsBd({ to: phone.local11, message });
-    return res.json({ success: true });
+    const result = await sendLoggedSms(req.supabaseAdmin, { kind: 'bulk', phone: phone.local11, message });
+    if (result.status !== 'accepted') return res.status(502).json({ error: result.reason, code: result.status });
+    return res.json({ success: true, id: result.id });
   } catch (error) {
     return res.status(502).json({
       error: error instanceof SmsSendError ? error.message : 'SMS পাঠানোর ফল নিশ্চিত করা যায়নি।',
       code: error instanceof SmsSendError ? error.code : 'unknown'
     });
+  }
+});
+
+router.get('/sms-report', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
+  const kind = req.query.kind === 'bulk' ? 'bulk' : 'bill';
+  const offset = Math.max(0, Math.min(1000000, Number.parseInt(req.query.offset, 10) || 0));
+  const [logs, recipients] = await Promise.all([
+    req.supabaseAdmin.from('sms_delivery_logs').select('*').eq('kind', kind)
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 49),
+    req.supabaseAdmin.from('sms_company_recipients').select('phone, enabled').order('phone')
+  ]);
+  if (logs.error || recipients.error) return res.status(500).json({ error: 'SMS লগ লোড হয়নি। ডেটাবেস মাইগ্রেশন যাচাই করুন।' });
+  return res.json({ logs: logs.data, recipients: recipients.data });
+});
+
+router.put('/sms-company-recipient', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
+  const phone = normalizeBdPhone(req.body?.phone)?.local11;
+  if (!['01521546444', '01712598468'].includes(phone) || typeof req.body?.enabled !== 'boolean') {
+    return res.status(400).json({ error: 'নম্বর বা টগল সঠিক নয়।' });
+  }
+  const { error } = await req.supabaseAdmin.from('sms_company_recipients')
+    .update({ enabled: req.body.enabled }).eq('phone', phone);
+  if (error) return res.status(500).json({ error: 'টগল সেভ হয়নি।' });
+  return res.json({ success: true });
+});
+
+router.post('/sms-resend', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
+  const { data: log, error } = await req.supabaseAdmin.from('sms_delivery_logs')
+    .select('*').eq('id', req.body?.id).maybeSingle();
+  if (error || !log) return res.status(404).json({ error: 'SMS লগ পাওয়া যায়নি।' });
+  if (log.recipient_type === 'company') {
+    const { data: recipient, error: recipientError } = await req.supabaseAdmin
+      .from('sms_company_recipients').select('enabled').eq('phone', log.phone).maybeSingle();
+    if (recipientError || !recipient?.enabled) return res.status(400).json({ error: 'এই কোম্পানি নম্বরের টগল বন্ধ আছে।' });
+  }
+  try {
+    const result = await sendLoggedSms(req.supabaseAdmin, {
+      kind: log.kind, billRef: log.bill_ref, chalanId: log.chalan_id,
+      phone: log.phone, message: log.message, recipientType: log.recipient_type, retryOf: log.id
+    });
+    if (result.status !== 'accepted') return res.status(502).json({ error: result.reason, code: result.status });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -481,14 +527,18 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
     const rawPhone = chalan.phone || chalan.customers?.phone || '';
     const phoneNorm = normalizeBdPhone(rawPhone);
 
-    // Until 31 December 2026, route all order confirmation SMS to 01521546444 instead of customer's number
-    const overrideUntilMs = new Date('2026-12-31T23:59:59+06:00').getTime();
-    const isOverrideActive = Date.now() <= overrideUntilMs;
-    const targetPhone = isOverrideActive ? '01521546444' : phoneNorm?.local11;
-
-    if (!targetPhone) {
-      return res.json({ success: true, skipped: true, reason: 'No valid Bangladeshi phone number on chalan.' });
+    const customerRouting = Date.now() >= new Date('2027-01-01T00:00:00+06:00').getTime();
+    const { data: company, error: companyError } = await req.supabaseAdmin
+      .from('sms_company_recipients').select('phone, enabled');
+    if (companyError) throw new Error('SMS কোম্পানি টগল লোড হয়নি।');
+    const recipients = new Map();
+    const disabledCompanyPhones = new Set((company || []).filter(entry => !entry.enabled).map(entry => entry.phone));
+    if (customerRouting && phoneNorm && !disabledCompanyPhones.has(phoneNorm.local11)) recipients.set(phoneNorm.local11, 'customer');
+    for (const entry of company || []) {
+      if (!customerRouting && entry.phone !== '01521546444') continue;
+      if (entry.enabled && !recipients.has(entry.phone)) recipients.set(entry.phone, 'company');
     }
+    if (!recipients.size) return res.json({ success: true, skipped: true, reason: 'No valid Bangladeshi phone number on chalan.' });
 
     const paidItems = items.filter(item => {
       const isRep = item.is_replace === true || String(item.is_replace || '').toLowerCase() === 'true';
@@ -508,8 +558,14 @@ router.post('/notify-order', authenticateEmployee, async (req, res) => {
       productLines,
       amount: chalan.total_amount
     });
-    await sendBulkSmsBd({ to: targetPhone, message });
-    return res.json({ success: true, sentTo: targetPhone });
+    const results = await Promise.all([...recipients].map(([phone, recipientType]) =>
+      sendLoggedSms(req.supabaseAdmin, {
+        kind: 'bill', billRef, chalanId, phone, message, recipientType, manualSend: req.body?.manualResend === true
+      })
+    ));
+    const failure = results.find(result => ['failed', 'unknown'].includes(result.status));
+    if (failure) return res.status(502).json({ error: failure.reason, code: failure.status, billRef });
+    return res.json({ success: true, results });
   } catch (err) {
     console.error('[Order Update SMS Error]:', err.message);
     return res.status(err instanceof SmsSendError ? 502 : 500).json({

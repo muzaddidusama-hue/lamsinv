@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { adminApiFetch } from '../utils/adminApi';
 import { parseBulkSmsNumbers } from '../utils/bulkSmsNumbers';
 
@@ -62,6 +63,7 @@ export default function BulkSms() {
 
   return <section className="mx-auto max-w-4xl space-y-5 p-4 md:p-8">
     <h1 className="text-2xl font-black text-slate-800">বাল্ক SMS</h1>
+    <Link to="/sms/bulk" className="inline-block rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold">বাল্ক SMS লগ দেখুন</Link>
     <p className="text-sm text-slate-600">এই ফর্মে দেওয়া নম্বরগুলোতেই SMS যাবে। পাঠানো শেষ না হওয়া পর্যন্ত পেজ খোলা রাখুন।</p>
     <div className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm">
       <label className="block space-y-2 font-bold text-slate-700">

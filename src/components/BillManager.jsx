@@ -35,7 +35,7 @@ const BillManager = () => {
     try {
       const result = await adminApiFetch('/loyalty/notify-order', {
         method: 'POST',
-        body: JSON.stringify({ chalanId: record.id })
+        body: JSON.stringify({ chalanId: record.id, manualResend: true })
       });
       setResendNotice(result.skipped
         ? { error: true, text: `বিল #${ref} — ${getSmsSkipReason(result.reason)}` }
