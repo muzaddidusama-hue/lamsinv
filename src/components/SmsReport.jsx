@@ -124,7 +124,7 @@ export default function SmsReport({ kind = 'bill' }) {
               className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left text-sm hover:text-[#ea3838] sm:gap-4">
               {group.map(item => <span key={item.id} className="inline-flex items-center gap-1" title={item.phone}>
                 <DeliveryIndicator log={item} />
-                <span className="font-mono text-xs text-slate-500">{kind === 'bulk' ? item.phone : `•••• ${item.phone.slice(-4)}`}</span>
+                <span className="font-mono text-xs text-slate-500">{item.phone}</span>
               </span>)}
               {kind === 'bill' && <span className="min-w-16 font-bold text-slate-800">#{log.bill_ref || '—'}</span>}
               <span className="hidden text-xs text-slate-500 sm:inline">{dateLabel(log.created_at)}</span>
