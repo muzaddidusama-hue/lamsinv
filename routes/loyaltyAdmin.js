@@ -2,6 +2,7 @@ import express from 'express';
 import { authenticateEmployee, requireRole } from './auth.js';
 import { normalizeBdPhone, sendBulkSmsBd, SmsSendError } from './_sms.js';
 import { sendLoggedSms } from './_smsLog.js';
+import { importSmsReport } from './_smsReportImport.js';
 import { isCustomerBillSmsActive } from './_smsRouting.js';
 import { formatBillDate } from './_billDate.js';
 import { formatOrderSms } from './_orderSmsFormat.js';
@@ -16,6 +17,18 @@ import {
 } from './_loyalty.js';
 
 export const router = express.Router();
+
+router.post('/sms-report-import', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
+  const rows = req.body?.rows;
+  if (!Array.isArray(rows) || rows.length > 5000 || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+    return res.status(400).json({ error: 'সঠিক BulkSMSBD CSV দিন (সর্বোচ্চ ৫০০০ সারি)।' });
+  }
+  try {
+    return res.json(await importSmsReport(req.supabaseAdmin, rows));
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
 
 // Manual campaigns use the supplied recipients directly. Order SMS routing is unchanged.
 router.post('/bulk-sms', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {

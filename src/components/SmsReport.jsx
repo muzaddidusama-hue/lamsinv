@@ -17,6 +17,23 @@ export default function SmsReport({ kind = 'bill' }) {
     } catch (error) { setNotice(error.message); }
     finally { setLoading(false); }
   }, [kind, offset]);
+
+  async function importReport(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error('CSV ফাইল ৫ MB এর মধ্যে দিন।');
+      const XLSX = await import('xlsx');
+      const book = XLSX.read((await file.text()).replace(/^\uFEFF/, ''), { type: 'string', raw: true });
+      const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { raw: false });
+      if (!rows.length || !('ID' in rows[0]) || !('Stage / Status' in rows[0])) throw new Error('BulkSMSBD রিপোর্টের কলাম পাওয়া যায়নি।');
+      const result = await adminApiFetch('/loyalty/sms-report-import', { method: 'POST', body: JSON.stringify({ rows }) });
+      setNotice(`ইমপোর্ট ${result.inserted} · ডুপ্লিকেট ${result.duplicates} · বাদ ${result.skipped}`);
+      await load();
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); event.target.value = ''; }
+  }
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
@@ -46,6 +63,10 @@ export default function SmsReport({ kind = 'bill' }) {
     <SmsHeading title={kind === 'bill' ? 'বিল SMS রিপোর্ট' : 'বাল্ক SMS রিপোর্ট'}
       subtitle="প্রাপকভিত্তিক বার্তা ও পাঠানোর অবস্থা দেখুন।"
       action={<button type="button" disabled={loading || busy} onClick={load} className={secondary}>রিফ্রেশ</button>} />
+    {kind === 'bulk' && <label className={`${secondary} inline-flex cursor-pointer items-center gap-3`}>
+      BulkSMSBD CSV ইমপোর্ট
+      <input type="file" accept=".csv" disabled={busy} onChange={importReport} className="max-w-52 text-xs" />
+    </label>}
     {kind === 'bill' && <div className={`${panel} space-y-4 p-5`}>
       <div><h2 className="font-black text-slate-800">কোম্পানির চেকিং নম্বর</h2>
         <p className="mt-1 text-sm text-slate-500">প্রতিটি নম্বরের SMS কপি আলাদাভাবে চালু বা বন্ধ করুন।</p></div>
@@ -69,7 +90,9 @@ export default function SmsReport({ kind = 'bill' }) {
             {kind === 'bill' && <span>বিল #{log.bill_ref || '—'}</span>}
             <span>{log.phone}</span>
             <span>{log.recipient_type === 'company' ? 'কোম্পানি' : log.recipient_type === 'customer' ? 'কাস্টমার' : 'ম্যানুয়াল'}</span>
-            <StatusBadge status={log.status} />
+            {log.reason?.startsWith('BulkSMSBD #') && log.reason.includes(' · Delivered')
+              ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Delivered</span>
+              : <StatusBadge status={log.status} />}
             <span className="font-normal text-slate-500">{new Date(log.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}</span>
           </div>
           <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-sm text-slate-700">{log.message}</p>
