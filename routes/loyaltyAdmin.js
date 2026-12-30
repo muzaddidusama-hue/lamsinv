@@ -15,6 +15,24 @@ import {
 
 export const router = express.Router();
 
+// Manual campaigns use the supplied recipients directly. Order SMS routing is unchanged.
+router.post('/bulk-sms', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
+  const phone = normalizeBdPhone(req.body?.phone);
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!phone || !message || message.length > 2000) {
+    return res.status(400).json({ error: 'সঠিক নম্বর এবং ২০০০ অক্ষরের মধ্যে বার্তা দিন।' });
+  }
+  try {
+    await sendBulkSmsBd({ to: phone.local11, message });
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(502).json({
+      error: error instanceof SmsSendError ? error.message : 'SMS পাঠানোর ফল নিশ্চিত করা যায়নি।',
+      code: error instanceof SmsSendError ? error.code : 'unknown'
+    });
+  }
+});
+
 async function fetchAllPages(makeQuery) {
   const data = [];
   for (let start = 0; ; start += 1000) {

@@ -26,6 +26,7 @@ const ResellerOfferPublic = lazy(() => import('./components/ResellerOfferPublic'
 const ResellerOfferAdmin = lazy(() => import('./components/ResellerOfferAdmin'));
 const CustomerDashboard = lazy(() => import('./components/CustomerDashboard'));
 const LoyaltyAdmin = lazy(() => import('./components/LoyaltyAdmin'));
+const BulkSms = lazy(() => import('./components/BulkSms'));
 const InverterErrorCodes = lazy(() => import('./components/InverterErrorCodes'));
 const SolarCal = lazy(() => import('./components/SolarCal'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
@@ -383,6 +384,11 @@ function App() {
             <Route path="/challan/nawabpur" element={<NawabpurBilling />} />
             <Route path="/challans" element={<ChalanManager />} />
             <Route path="/bills" element={<BillManager />} />
+            <Route path="/bulk-sms" element={
+              <RoleRoute userRole={userRole} allowedRoles={['Admin', 'CEO']}>
+                <BulkSms />
+              </RoleRoute>
+            } />
             <Route path="/false-billing" element={<FalseBilling />} />
             <Route path="/return-manager" element={<ReturnManager />} />
             <Route path="/service" element={<ServiceManager />} />
