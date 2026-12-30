@@ -1,18 +1,49 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminApiFetch } from '../utils/adminApi';
-import { panel, secondary, SmsHeading, StatusBadge } from './SmsUi';
+import { panel, secondary, SmsHeading } from './SmsUi';
+
+function deliveryState(log) {
+  if (log.reason?.startsWith('BulkSMSBD #')) {
+    if (log.reason.includes(' · Undelivered')) return 'failed';
+    if (log.reason.includes(' · Delivered')) return 'delivered';
+    return 'pending';
+  }
+  return log.status === 'failed' ? 'failed' : 'pending';
+}
+
+function DeliveryIndicator({ log }) {
+  const state = deliveryState(log);
+  const label = state === 'delivered' ? 'ডেলিভার্ড' : state === 'failed' ? 'ফেইলড' : 'ডেলিভারি অনিশ্চিত';
+  const color = state === 'delivered' ? 'bg-emerald-100 text-emerald-700' : state === 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
+  return <span title={label} aria-label={label} className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black ${color}`}>
+    {state === 'delivered' ? '✓' : state === 'failed' ? '●' : '◷'}
+  </span>;
+}
+
+const dateLabel = value => new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'short', timeStyle: 'short' });
 
 export default function SmsReport({ kind = 'bill' }) {
   const [logs, setLogs] = useState([]);
   const [recipients, setRecipients] = useState([]);
   const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [expanded, setExpanded] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
+  const groups = kind === 'bill'
+    ? [...logs.reduce((map, log) => {
+      const key = log.bill_ref || log.id;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(log);
+      return map;
+    }, new Map()).values()]
+    : logs.map(log => [log]);
   const load = useCallback(async () => {
     try {
       const data = await adminApiFetch(`/loyalty/sms-report?kind=${kind}&offset=${offset}`);
       setLogs(data.logs || []);
+      setTotal(data.total || 0);
       setRecipients(data.recipients || []);
     } catch (error) { setNotice(error.message); }
     finally { setLoading(false); }
@@ -84,24 +115,43 @@ export default function SmsReport({ kind = 'bill' }) {
     {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{notice}</p>}
     <div className={`${panel} space-y-3 p-4 md:p-5`}>
       <h2 className="text-lg font-black text-slate-800">পাঠানোর ইতিহাস</h2>
-      {loading ? <p>লোড হচ্ছে...</p> : logs.length === 0 ? <p>এখনো কোনো SMS লগ নেই।</p> : logs.map(log =>
-        <article key={log.id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/40 p-4">
-          <div className="flex flex-wrap items-center gap-3 text-sm font-bold">
-            {kind === 'bill' && <span>বিল #{log.bill_ref || '—'}</span>}
-            <span>{log.phone}</span>
-            <span>{log.recipient_type === 'company' ? 'কোম্পানি' : log.recipient_type === 'customer' ? 'কাস্টমার' : 'ম্যানুয়াল'}</span>
-            {log.reason?.startsWith('BulkSMSBD #') && log.reason.includes(' · Delivered')
-              ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Delivered</span>
-              : <StatusBadge status={log.status} />}
-            <span className="font-normal text-slate-500">{new Date(log.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}</span>
+      <div className="overflow-hidden rounded-xl border border-slate-200">
+      {loading ? <p className="p-4">লোড হচ্ছে...</p> : logs.length === 0 ? <p className="p-4 text-slate-500">এখনো কোনো SMS লগ নেই।</p> : groups.map(group => {
+        const log = group[0];
+        return <article key={log.id} className="border-b border-slate-100 last:border-b-0">
+          <div className="flex items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4">
+            <button type="button" aria-expanded={expanded === log.id} onClick={() => setExpanded(expanded === log.id ? null : log.id)}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left text-sm hover:text-[#ea3838] sm:gap-4">
+              {group.map(item => <span key={item.id} className="inline-flex items-center gap-1" title={item.phone}>
+                <DeliveryIndicator log={item} />
+                <span className="font-mono text-xs text-slate-500">{kind === 'bulk' ? item.phone : `•••• ${item.phone.slice(-4)}`}</span>
+              </span>)}
+              {kind === 'bill' && <span className="min-w-16 font-bold text-slate-800">#{log.bill_ref || '—'}</span>}
+              <span className="hidden text-xs text-slate-500 sm:inline">{dateLabel(log.created_at)}</span>
+              <span className="ml-auto text-slate-400">{expanded === log.id ? '▴' : '▾'}</span>
+            </button>
+            {group.length === 1 && <button type="button" disabled={busy} onClick={() => resend(log)} className="rounded-lg px-2 py-1.5 text-xs font-bold text-[#ea3838] hover:bg-red-50 disabled:opacity-50">রিসেন্ড</button>}
           </div>
-          <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-sm text-slate-700">{log.message}</p>
-          {log.reason && <p className="text-sm text-red-700">{log.reason}</p>}
-          <button type="button" disabled={busy} onClick={() => resend(log)} className={secondary}>SMS রিসেন্ড</button>
-        </article>)}
-      <div className="flex gap-3">
-        <button className={secondary} disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 50))}>আগের পাতা</button>
-        <button className={secondary} disabled={logs.length < 50 || loading} onClick={() => setOffset(offset + 50)}>পরের পাতা</button>
+          {expanded === log.id && <div className="space-y-2 bg-slate-50 px-4 py-3 text-sm">
+            {group.map(item => <div key={item.id} className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <DeliveryIndicator log={item} />
+                <span className="text-xs text-slate-500">{item.phone} · {dateLabel(item.created_at)}</span>
+                {group.length > 1 && <button type="button" disabled={busy} onClick={() => resend(item)} className="text-xs font-bold text-[#ea3838]">রিসেন্ড</button>}
+              </div>
+              <p className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white p-3 text-slate-700">{item.message}</p>
+              {item.reason && <p className="break-words text-xs text-slate-500">{item.reason}</p>}
+            </div>)}
+          </div>}
+        </article>;
+      })}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <span className="text-xs font-bold text-slate-500">পৃষ্ঠা {Math.floor(offset / 50) + 1} / {Math.max(1, Math.ceil(total / 50))} · মোট {total}টি</span>
+        <div className="flex gap-2">
+          <button className={secondary} disabled={offset === 0} onClick={() => { setExpanded(null); setOffset(Math.max(0, offset - 50)); }}>আগের পাতা</button>
+          <button className={secondary} disabled={offset + 50 >= total} onClick={() => { setExpanded(null); setOffset(offset + 50); }}>পরের পাতা</button>
+        </div>
       </div>
     </div>
   </section>;

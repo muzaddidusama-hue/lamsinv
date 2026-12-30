@@ -53,12 +53,12 @@ router.get('/sms-report', authenticateEmployee, requireRole('Admin', 'CEO'), asy
   const kind = req.query.kind === 'bulk' ? 'bulk' : 'bill';
   const offset = Math.max(0, Math.min(1000000, Number.parseInt(req.query.offset, 10) || 0));
   const [logs, recipients] = await Promise.all([
-    req.supabaseAdmin.from('sms_delivery_logs').select('*').eq('kind', kind)
+    req.supabaseAdmin.from('sms_delivery_logs').select('*', { count: 'exact' }).eq('kind', kind)
       .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 49),
     req.supabaseAdmin.from('sms_company_recipients').select('phone, enabled').order('phone')
   ]);
   if (logs.error || recipients.error) return res.status(500).json({ error: 'SMS লগ লোড হয়নি। ডেটাবেস মাইগ্রেশন যাচাই করুন।' });
-  return res.json({ logs: logs.data, recipients: recipients.data });
+  return res.json({ logs: logs.data, total: logs.count || 0, recipients: recipients.data });
 });
 
 router.put('/sms-company-recipient', authenticateEmployee, requireRole('Admin', 'CEO'), async (req, res) => {
