@@ -9,7 +9,15 @@ const monthLabel = value => new Date(value + 'T12:00:00+06:00').toLocaleDateStri
 });
 
 function makePages(products, range) {
-  const transferRows = products.flatMap(p => p.transfers.map(t => ({ ...t, product: p.name })));
+  const transferRows = products.flatMap(p => {
+    const directions = new Map();
+    for (const t of p.transfers) {
+      const key = `${t.from}:${t.to}`;
+      if (!directions.has(key)) directions.set(key, { product: p.name, from: t.from, to: t.to, qty: 0 });
+      directions.get(key).qty += t.qty;
+    }
+    return [...directions.values()];
+  });
   const summaryPages = Math.ceil(products.length / 32);
   const transferPages = Math.max(1, Math.ceil(transferRows.length / 24));
   const contentsPages = Math.max(1, Math.ceil(products.length / 24));
@@ -80,6 +88,14 @@ function SingleLine({ children, rowHeight = 30 }) {
   return <div style={{ whiteSpace: 'nowrap', fontSize: size, lineHeight: rowHeight + 'px', padding: '0 8px' }}>{text}</div>;
 }
 
+function IndexRow({ name, page, count }) {
+  const label = count && count > 1 ? `${page}–${page + count - 1}` : String(page);
+  return <div data-pdf-link={page} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    height: 30, padding: '0 8px', borderBottom: '1px solid #e2e8f0', fontSize: 13, color: '#172033' }}>
+    <span>{name}</span><span style={{ fontWeight: 700, color: '#b91c1c', textAlign: 'right' }}>{label}</span>
+  </div>;
+}
+
 export default function ProductDetailPdf({ start, end }) {
   const [house, setHouse] = useState('total');
   const [busy, setBusy] = useState(false);
@@ -105,6 +121,17 @@ export default function ProductDetailPdf({ start, end }) {
         const canvas = await html2canvas(sheets[i], { scale: 1.5, backgroundColor: '#ffffff', logging: false });
         if (i) pdf.addPage();
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        const sheetRect = sheets[i].getBoundingClientRect();
+        for (const link of sheets[i].querySelectorAll('[data-pdf-link]')) {
+          const rect = link.getBoundingClientRect();
+          const target = Number(link.dataset.pdfLink);
+          if (target >= 1 && target <= sheets.length) {
+            pdf.link((rect.left - sheetRect.left) * 210 / sheetRect.width,
+              (rect.top - sheetRect.top) * 297 / sheetRect.height,
+              rect.width * 210 / sheetRect.width, rect.height * 297 / sheetRect.height,
+              { pageNumber: target });
+          }
+        }
         canvas.width = 0;
         canvas.height = 0;
       }
@@ -153,13 +180,22 @@ export default function ProductDetailPdf({ start, end }) {
         </div>
         {contents ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Contents</div>
-          {sections.map(s => <SingleLine key={s.name}>{`${s.name}  |  Page ${s.page}–${s.page + s.count - 1}`}</SingleLine>)}
-          <div style={{ marginTop: 14, fontSize: 14, fontWeight: 700 }}>Product index</div>
-          {rows.map(r => <SingleLine key={r.name}>{`${r.name}  |  Page ${r.page}`}</SingleLine>)}
+          {sections.length > 0 && <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 8px', background: '#172033', color: '#fff', fontSize: 12, fontWeight: 700 }}><span>Section</span><span>Page</span></div>
+            {sections.map(s => <IndexRow key={s.name} {...s} />)}
+          </>}
+          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', padding: '7px 8px', background: '#172033', color: '#fff', fontSize: 12, fontWeight: 700 }}><span>Product index</span><span>Page</span></div>
+          {rows.map(r => <IndexRow key={r.name} {...r} />)}
         </> : transfer ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>In-house transfers</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 80px', padding: '8px', background: '#172033', color: '#fff', fontSize: 13, fontWeight: 700 }}>
+            <span>Product</span><span>Route</span><span style={{ textAlign: 'right' }}>Total Qty</span>
+          </div>
           {!rows.length && <p>No transfers in this period.</p>}
-          {rows.map((r, i) => <SingleLine key={i}>{`${r.date}  |  ${r.product}  |  ${r.ref}  |  ${houseCode(r.from)} → ${houseCode(r.to)}  |  Qty: ${r.qty}`}</SingleLine>)}
+          {rows.map((r, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 120px 80px', alignItems: 'center',
+            height: 30, padding: '0 8px', borderBottom: '1px solid #e2e8f0', background: i % 2 ? '#f5f7fa' : '#fff', fontSize: 13 }}>
+            <span>{r.product}</span><span>{houseCode(r.from)} → {houseCode(r.to)}</span><span style={{ textAlign: 'right', fontWeight: 700 }}>{r.qty}</span>
+          </div>)}
         </> : summary ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Product sales overview</div>
           {rows.map((p, i) => <div key={p.name} style={{ background: i % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 28 }}>
