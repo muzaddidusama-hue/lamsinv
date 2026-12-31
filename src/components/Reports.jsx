@@ -12,6 +12,16 @@ const Reports = () => {
 
   const [startDate, setStartDate] = useState(firstDay);
   const [endDate, setEndDate] = useState(lastDay);
+  const [reportMonth, setReportMonth] = useState(date.getMonth() + 1);
+  const [reportYear, setReportYear] = useState(date.getFullYear());
+  const selectReportMonth = (year, month) => {
+    setReportYear(year);
+    setReportMonth(month);
+    const mm = String(month).padStart(2, '0');
+    const last = new Date(year, month, 0).getDate();
+    setStartDate(`${year}-${mm}-01`);
+    setEndDate(`${year}-${mm}-${last}`);
+  };
   const [reportType, setReportType] = useState('summary'); 
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState(null);
@@ -1111,10 +1121,10 @@ const checkIsTransfer = (val) => {
             { id: 'product', label: 'প্রোডাক্ট সেলস রিপোর্ট' },
             { id: 'customer', label: 'কাস্টোমার রিপোর্ট' },
             { id: 'product_wise', label: 'প্রোডাক্ট ওয়াইজ রিপোর্ট' },
-            { id: 'product_pdf', label: 'প্রোডাক্ট বিস্তারিত PDF' },
             { id: 'ledger_report', label: 'লেজার রিপোর্ট (In & Out)' },
             { id: 'serial_history', label: 'ইনভার্টার সিরিয়াল' },
-            { id: 'brand', label: 'প্রোডাক্ট ব্র্যান্ড' }
+            { id: 'brand', label: 'প্রোডাক্ট ব্র্যান্ড' },
+            { id: 'product_pdf', label: 'মাসিক রিপোর্ট' }
           ].map(tab => (
             <button 
               key={tab.id} onClick={() => { setReportType(tab.id); setCustomerSearch(''); setProductSearch(''); setLedgerSearch(''); setSelectedBrand(''); setSerialSearch(''); setLedgerTab('total'); }}
@@ -1130,13 +1140,24 @@ const checkIsTransfer = (val) => {
       {reportType !== 'brand' && <div className="w-full min-w-0 bg-white p-4 md:p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-4">
         <div className="min-w-0">
           <div className="mb-3">
-            <h2 className="text-base font-black text-slate-800">রিপোর্টের তারিখের সীমা</h2>
-            <p className="text-xs text-slate-500 mt-1">যে সময়ের রিপোর্ট দেখতে চান, শুরু ও শেষের তারিখ দিন।</p>
+            <h2 className="text-base font-black text-slate-800">{reportType === 'product_pdf' ? 'রিপোর্টের মাস' : 'রিপোর্টের তারিখের সীমা'}</h2>
+            <p className="text-xs text-slate-500 mt-1">{reportType === 'product_pdf' ? 'বছর ও মাস নির্বাচন করুন।' : 'যে সময়ের রিপোর্ট দেখতে চান, শুরু ও শেষের তারিখ দিন।'}</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
+          {reportType === 'product_pdf' ? <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-bold text-slate-600">বছর
+              <select value={reportYear} onChange={e => selectReportMonth(Number(e.target.value), reportMonth)} className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-3 text-base font-bold">
+                {Array.from({ length: Math.max(10, date.getFullYear() - 2019) }, (_, i) => date.getFullYear() + 1 - i).map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-bold text-slate-600">মাস
+              <select value={reportMonth} onChange={e => selectReportMonth(reportYear, Number(e.target.value))} className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-3 text-base font-bold">
+                {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Date(2024, i, 1).toLocaleDateString('bn-BD', { month: 'long' })}</option>)}
+              </select>
+            </label>
+          </div> : <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
             <div className="min-w-0"><label className="text-xs font-bold text-slate-600 mb-1.5 block">শুরুর তারিখ <span className="text-slate-400 font-medium">(From)</span></label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="block w-full min-w-0 max-w-full p-3 text-base bg-white border border-slate-300 rounded-xl font-bold text-slate-800 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /></div>
             <div className="min-w-0"><label className="text-xs font-bold text-slate-600 mb-1.5 block">শেষের তারিখ <span className="text-slate-400 font-medium">(To)</span></label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="block w-full min-w-0 max-w-full p-3 text-base bg-white border border-slate-300 rounded-xl font-bold text-slate-800 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /></div>
-          </div>
+          </div>}
         </div>
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
           {reportType !== 'product_pdf' && <button onClick={generateReport} disabled={loading} className="w-full sm:w-auto bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>}

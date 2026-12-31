@@ -9,11 +9,25 @@ const monthLabel = value => new Date(value + 'T12:00:00+06:00').toLocaleDateStri
 });
 
 function makePages(products, range) {
-  const pages = [];
+  const transferRows = products.flatMap(p => p.transfers.map(t => ({ ...t, product: p.name })));
+  const summaryPages = Math.ceil(products.length / 32);
+  const transferPages = Math.max(1, Math.ceil(transferRows.length / 24));
+  const contentsPages = Math.max(1, Math.ceil(products.length / 24));
+  const pages = Array.from({ length: contentsPages }, (_, i) => ({
+    contents: true, rows: [], range, sectionPage: i
+  }));
+  const overviewPage = contentsPages + 1;
   for (let i = 0; i < products.length; i += 32) {
     pages.push({ summary: true, rows: products.slice(i, i + 32), range });
   }
+  const transferPage = pages.length + 1;
+  for (let i = 0; i < transferPages; i++) {
+    pages.push({ transfer: true, rows: transferRows.slice(i * 24, (i + 1) * 24), range });
+  }
+  const detailPage = pages.length + 1;
+  const index = [];
   for (const product of products) {
+    index.push({ name: product.name, page: pages.length + 1 });
     const rows = [
       ...product.inwards.map(s => ({ section: 'Product In', text: `${s.date}  |  ${s.source.replace(/\bHead Office\b/gi, 'HO').replace(/\b(?:Showroom|Nawabpur)\b/gi, 'NP')}  |  ${houseCode(s.house)}  |  Qty: ${s.qty}` })),
       ...product.sales.map(s => ({ section: 'Product Out · Sales', text: `${s.date}  |  Bill #${s.bill}  |  ${s.customer}  |  ${houseCode(s.house)}  |  Qty: ${s.qty}  |  ৳ ${money(s.amount)}` }))
@@ -22,7 +36,39 @@ function makePages(products, range) {
       pages.push({ product, rows: rows.slice(i, i + 22), continued: i > 0, range });
     }
   }
+  for (let i = 0; i < contentsPages; i++) {
+    pages[i].rows = index.slice(i * 24, (i + 1) * 24);
+    pages[i].sections = i === 0 ? [
+      { name: 'Product sales overview', page: overviewPage, count: summaryPages },
+      { name: 'In-house transfers', page: transferPage, count: transferPages },
+      { name: 'Product details', page: detailPage, count: pages.length - detailPage + 1 }
+    ] : [];
+  }
   return pages;
+}
+
+function stockSummary(product) {
+  const s = product.stock;
+  return `Opening Stock: ${s.opening}  |  Total In: ${s.inQty}  |  Total Out: ${s.outQty}  |  Closing Stock: ${s.closing}  |  Transfer: ${s.transferQty}`;
+}
+
+async function exportExcel(products, range) {
+  const XLSX = await import('xlsx');
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(products.map(p => ({
+    Product: p.name, Opening: p.stock.opening, 'Total In': p.stock.inQty, 'Total Out': p.stock.outQty,
+    Closing: p.stock.closing, Transfers: p.stock.transferQty, 'Sales Qty': p.qty, 'Sales Amount': p.amount
+  }))), 'Overview');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(products.flatMap(p => p.sales.map(s => ({
+    Product: p.name, Date: s.date, Bill: s.bill, Customer: s.customer, House: houseCode(s.house), Qty: s.qty, Amount: s.amount
+  })))), 'Sales');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(products.flatMap(p => p.inwards.map(s => ({
+    Product: p.name, Date: s.date, Source: s.source, House: houseCode(s.house), Qty: s.qty
+  })))), 'Inward');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(products.flatMap(p => p.transfers.map(s => ({
+    Product: p.name, Date: s.date, Reference: s.ref, From: houseCode(s.from), To: houseCode(s.to), Qty: s.qty
+  })))), 'Transfers');
+  XLSX.writeFile(book, `LAMS-Product-Report-${range.house}-${range.start}-${range.end}.xlsx`);
 }
 
 function SingleLine({ children, rowHeight = 30 }) {
@@ -68,6 +114,18 @@ export default function ProductDetailPdf({ start, end }) {
     finally { setBusy(false); setPages([]); }
   }
 
+  async function downloadExcel() {
+    setBusy(true);
+    setNotice('');
+    try {
+      const products = await getProductDetailReport(supabase, { start, end, house });
+      if (!products.length) { setNotice('এই সীমায় কোনো বিক্রি পাওয়া যায়নি।'); return; }
+      await exportExcel(products, { start, end, house });
+      setNotice('Excel রিপোর্ট ডাউনলোড হয়েছে।');
+    } catch (error) { setNotice(error.message || 'Excel তৈরি করা যায়নি।'); }
+    finally { setBusy(false); }
+  }
+
   return <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h2 className="text-lg font-black text-slate-800">প্রোডাক্ট বিস্তারিত PDF</h2>
     <p className="text-sm text-slate-500">নির্বাচিত তারিখসীমার বিক্রি ও ইনওয়ার্ড ইতিহাস ডাউনলোড করুন।</p>
@@ -80,10 +138,11 @@ export default function ProductDetailPdf({ start, end }) {
       <button type="button" onClick={download} disabled={busy} className="rounded-xl bg-[#ea3838] px-5 py-3 font-bold text-white disabled:opacity-50">
         {busy ? 'PDF তৈরি হচ্ছে...' : 'PDF জেনারেট ও ডাউনলোড'}
       </button>
+      <button type="button" onClick={downloadExcel} disabled={busy} className="rounded-xl bg-emerald-700 px-5 py-3 font-bold text-white disabled:opacity-50">Excel Export</button>
     </div>
     {notice && <p role="status" className="text-sm text-slate-600">{notice}</p>}
     <div ref={container} aria-hidden="true" style={{ position: 'absolute', left: '-10000px', top: 0, pointerEvents: 'none' }}>
-      {pages.map(({ product, rows, continued, range, summary }, index) => <div key={index} data-pdf-page style={{
+      {pages.map(({ product, rows, continued, range, summary, contents, sections, transfer }, index) => <div key={index} data-pdf-page style={{
         width: 794, height: 1123, boxSizing: 'border-box', padding: 38, background: '#fff', color: '#172033',
         fontFamily: "'Inter', 'Hind Siliguri', Arial, sans-serif", position: 'relative'
       }}>
@@ -92,15 +151,27 @@ export default function ProductDetailPdf({ start, end }) {
           <div style={{ fontSize: 12 }}>{monthLabel(range.start)}{range.start.slice(0, 7) !== range.end.slice(0, 7) ? ' — ' + monthLabel(range.end) : ''} · {houseCode(range.house)}</div>
           <div style={{ fontSize: 11, color: '#64748b' }}>{range.start} — {range.end}</div>
         </div>
-        {summary ? <>
+        {contents ? <>
+          <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Contents</div>
+          {sections.map(s => <SingleLine key={s.name}>{`${s.name}  |  Page ${s.page}–${s.page + s.count - 1}`}</SingleLine>)}
+          <div style={{ marginTop: 14, fontSize: 14, fontWeight: 700 }}>Product index</div>
+          {rows.map(r => <SingleLine key={r.name}>{`${r.name}  |  Page ${r.page}`}</SingleLine>)}
+        </> : transfer ? <>
+          <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>In-house transfers</div>
+          {!rows.length && <p>No transfers in this period.</p>}
+          {rows.map((r, i) => <SingleLine key={i}>{`${r.date}  |  ${r.product}  |  ${r.ref}  |  ${houseCode(r.from)} → ${houseCode(r.to)}  |  Qty: ${r.qty}`}</SingleLine>)}
+        </> : summary ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Product sales overview</div>
           {rows.map((p, i) => <div key={p.name} style={{ background: i % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 28 }}>
             <SingleLine rowHeight={27}>{`${p.name}  |  Qty: ${p.qty}  |  Bills: ${p.sales.length}  |  Total sales: ৳ ${money(p.amount)}`}</SingleLine>
           </div>)}
         </> : <>
         <div style={{ fontSize: 22, fontWeight: 800, overflowWrap: 'anywhere' }}>{product.name} {continued ? '(continued)' : ''}</div>
-        <div style={{ margin: '10px 0 18px', fontSize: 14, fontWeight: 700 }}>
+        <div style={{ margin: '10px 0 8px', fontSize: 14, fontWeight: 700 }}>
           Total sales: ৳ {money(product.amount)} · Quantity: {product.qty} · Bills: {product.sales.length}
+        </div>
+        <div style={{ marginBottom: 12, padding: '8px', background: '#f1f5f9', fontSize: 12, fontWeight: 700 }}>
+          <SingleLine>{stockSummary(product)}</SingleLine>
         </div>
         {rows.map((row, ri) => <React.Fragment key={ri}>
           {(ri === 0 || rows[ri - 1].section !== row.section) &&
