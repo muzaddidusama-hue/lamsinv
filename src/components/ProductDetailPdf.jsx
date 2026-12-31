@@ -111,11 +111,13 @@ const salesColumns = [
 ];
 
 function ReportGrid({ columns, cells, header = false, alternate = false }) {
+  const rowHeight = header ? 30 : 29;
   const context = document.createElement('canvas').getContext('2d');
   const baseSize = header ? 12 : 13;
   if (context) context.font = `${header ? 700 : 400} ${baseSize}px 'Inter', 'Hind Siliguri', Arial, sans-serif`;
   return <div style={{ display: 'flex',
-    alignItems: 'center', height: header ? 28 : 27, fontSize: header ? 12 : 13,
+    alignItems: 'center', height: rowHeight, boxSizing: 'border-box', fontSize: header ? 12 : 13,
+    lineHeight: '18px',
     fontWeight: header ? 700 : 400, color: header ? '#fff' : '#172033',
     background: header ? '#172033' : alternate ? '#f1f5f9' : '#fff',
     borderBottom: '1px solid #dbe1e9' }}>
@@ -127,6 +129,7 @@ function ReportGrid({ columns, cells, header = false, alternate = false }) {
       return <div key={column.label} style={{
         flex: `0 0 ${column.width}`, boxSizing: 'border-box', padding: '0 7px', minWidth: 0,
         textAlign: column.align || 'left', whiteSpace: 'nowrap', fontSize,
+        lineHeight: '18px',
         borderRight: i < columns.length - 1 ? '1px solid #dbe1e9' : 'none'
       }}>{value}</div>;
     })}
@@ -212,8 +215,7 @@ export default function ProductDetailPdf({ start, end }) {
       }}>
         <div style={{ borderBottom: '3px solid #ea3838', paddingBottom: 12, marginBottom: 18 }}>
           <div style={{ fontSize: 20, fontWeight: 800 }}>LAMS POWER</div>
-          <div style={{ fontSize: 12 }}>{monthLabel(range.start)}{range.start.slice(0, 7) !== range.end.slice(0, 7) ? ' — ' + monthLabel(range.end) : ''} · {houseCode(range.house)}</div>
-          <div style={{ fontSize: 11, color: '#64748b' }}>{range.start} — {range.end}</div>
+          <div style={{ fontSize: 13, lineHeight: '20px' }}>Monthly Report - {houseCode(range.house)} - {monthLabel(range.start)}</div>
         </div>
         {contents ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Contents</div>
