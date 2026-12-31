@@ -37,8 +37,8 @@ function makePages(products, range) {
   for (const product of products) {
     index.push({ name: product.name, page: pages.length + 1 });
     const rows = [
-      ...product.inwards.map(s => ({ section: 'Product In', text: `${s.date}  |  ${s.source.replace(/\bHead Office\b/gi, 'HO').replace(/\b(?:Showroom|Nawabpur)\b/gi, 'NP')}  |  ${houseCode(s.house)}  |  Qty: ${s.qty}` })),
-      ...product.sales.map(s => ({ section: 'Product Out · Sales', text: `${s.date}  |  Bill #${s.bill}  |  ${s.customer}  |  ${houseCode(s.house)}  |  Qty: ${s.qty}  |  ৳ ${money(s.amount)}` }))
+      ...product.inwards.map(s => ({ section: 'Product In', cells: [s.date, s.source.replace(/\bHead Office\b/gi, 'HO').replace(/\b(?:Showroom|Nawabpur)\b/gi, 'NP'), houseCode(s.house), s.qty] })),
+      ...product.sales.map(s => ({ section: 'Product Out · Sales', cells: [s.date, '#' + s.bill, s.customer, houseCode(s.house), s.qty, '৳ ' + money(s.amount)] }))
     ];
     for (let i = 0; i < rows.length; i += 22) {
       pages.push({ product, rows: rows.slice(i, i + 22), continued: i > 0, range });
@@ -93,6 +93,43 @@ function IndexRow({ name, page, count }) {
   return <div data-pdf-link={page} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
     height: 30, padding: '0 8px', borderBottom: '1px solid #e2e8f0', fontSize: 13, color: '#172033' }}>
     <span>{name}</span><span style={{ fontWeight: 700, color: '#b91c1c', textAlign: 'right' }}>{label}</span>
+  </div>;
+}
+
+const overviewColumns = [
+  { label: 'Product', width: '48%' }, { label: 'Qty', width: '12%', align: 'right' },
+  { label: 'Bills', width: '12%', align: 'right' }, { label: 'Total Sales', width: '28%', align: 'right' }
+];
+const inwardColumns = [
+  { label: 'Date', width: '19%' }, { label: 'Source', width: '48%' },
+  { label: 'House', width: '17%' }, { label: 'Qty', width: '16%', align: 'right' }
+];
+const salesColumns = [
+  { label: 'Date', width: '15%' }, { label: 'Bill', width: '14%' },
+  { label: 'Customer', width: '30%' }, { label: 'House', width: '11%' },
+  { label: 'Qty', width: '8%', align: 'right' }, { label: 'Amount', width: '22%', align: 'right' }
+];
+
+function ReportGrid({ columns, cells, header = false, alternate = false }) {
+  const context = document.createElement('canvas').getContext('2d');
+  const baseSize = header ? 12 : 13;
+  if (context) context.font = `${header ? 700 : 400} ${baseSize}px 'Inter', 'Hind Siliguri', Arial, sans-serif`;
+  return <div style={{ display: 'flex',
+    alignItems: 'center', height: header ? 28 : 27, fontSize: header ? 12 : 13,
+    fontWeight: header ? 700 : 400, color: header ? '#fff' : '#172033',
+    background: header ? '#172033' : alternate ? '#f1f5f9' : '#fff',
+    borderBottom: '1px solid #dbe1e9' }}>
+    {columns.map((column, i) => {
+      const value = String(header ? column.label : cells[i] ?? '').replace(/[\r\n]+/g, ' ');
+      const available = 718 * parseFloat(column.width) / 100 - 15;
+      const measured = context?.measureText(value).width || 1;
+      const fontSize = Math.min(baseSize, baseSize * available / measured);
+      return <div key={column.label} style={{
+        flex: `0 0 ${column.width}`, boxSizing: 'border-box', padding: '0 7px', minWidth: 0,
+        textAlign: column.align || 'left', whiteSpace: 'nowrap', fontSize,
+        borderRight: i < columns.length - 1 ? '1px solid #dbe1e9' : 'none'
+      }}>{value}</div>;
+    })}
   </div>;
 }
 
@@ -198,9 +235,9 @@ export default function ProductDetailPdf({ start, end }) {
           </div>)}
         </> : summary ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Product sales overview</div>
-          {rows.map((p, i) => <div key={p.name} style={{ background: i % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 28 }}>
-            <SingleLine rowHeight={27}>{`${p.name}  |  Qty: ${p.qty}  |  Bills: ${p.sales.length}  |  Total sales: ৳ ${money(p.amount)}`}</SingleLine>
-          </div>)}
+          <ReportGrid columns={overviewColumns} header />
+          {rows.map((p, i) => <ReportGrid key={p.name} columns={overviewColumns} alternate={i % 2 === 1}
+            cells={[p.name, p.qty, p.sales.length, '৳ ' + money(p.amount)]} />)}
         </> : <>
         <div style={{ fontSize: 22, fontWeight: 800, overflowWrap: 'anywhere' }}>{product.name} {continued ? '(continued)' : ''}</div>
         <div style={{ margin: '10px 0 8px', fontSize: 14, fontWeight: 700 }}>
@@ -210,11 +247,11 @@ export default function ProductDetailPdf({ start, end }) {
           <SingleLine>{stockSummary(product)}</SingleLine>
         </div>
         {rows.map((row, ri) => <React.Fragment key={ri}>
-          {(ri === 0 || rows[ri - 1].section !== row.section) &&
-            <div style={{ marginTop: 10, padding: '7px 8px', background: '#172033', color: '#fff', fontSize: 14, fontWeight: 700 }}>{row.section}</div>}
-          <div style={{ background: ri % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 31 }}>
-            <SingleLine>{row.text}</SingleLine>
-          </div>
+          {(ri === 0 || rows[ri - 1].section !== row.section) && <>
+            <div style={{ marginTop: 10, padding: '7px 8px', background: '#172033', color: '#fff', fontSize: 14, fontWeight: 700 }}>{row.section}</div>
+            <ReportGrid columns={row.section === 'Product In' ? inwardColumns : salesColumns} header />
+          </>}
+          <ReportGrid columns={row.section === 'Product In' ? inwardColumns : salesColumns} cells={row.cells} alternate={ri % 2 === 1} />
         </React.Fragment>)}
         </>}
         <div style={{ position: 'absolute', bottom: 28, left: 38, right: 38, borderTop: '1px solid #ddd', paddingTop: 8, fontSize: 11, color: '#64748b' }}>

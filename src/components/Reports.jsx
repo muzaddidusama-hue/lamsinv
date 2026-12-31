@@ -7,10 +7,14 @@ import ProductDetailPdf from './ProductDetailPdf';
 
 const REPORT_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 
+const monthBounds = (year, month) => {
+  const prefix = `${year}-${String(month).padStart(2, '0')}`;
+  return { start: `${prefix}-01`, end: `${prefix}-${new Date(year, month, 0).getDate()}` };
+};
+
 const Reports = () => {
   const date = new Date();
-  const firstDay = new Date(date.getFullYear(), date.getMonth(), 1).toISOString().split('T')[0];
-  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).toISOString().split('T')[0];
+  const { start: firstDay, end: lastDay } = monthBounds(date.getFullYear(), date.getMonth() + 1);
 
   const [startDate, setStartDate] = useState(firstDay);
   const [endDate, setEndDate] = useState(lastDay);
@@ -19,10 +23,9 @@ const Reports = () => {
   const selectReportMonth = (year, month) => {
     setReportYear(year);
     setReportMonth(month);
-    const mm = String(month).padStart(2, '0');
-    const last = new Date(year, month, 0).getDate();
-    setStartDate(`${year}-${mm}-01`);
-    setEndDate(`${year}-${mm}-${last}`);
+    const { start, end } = monthBounds(year, month);
+    setStartDate(start);
+    setEndDate(end);
   };
   const [reportType, setReportType] = useState('summary'); 
   const [loading, setLoading] = useState(false);
@@ -1175,7 +1178,7 @@ const checkIsTransfer = (val) => {
       </div>}
 
       {reportType === 'brand' && <ProductBrand />}
-      {reportType === 'product_pdf' && <ProductDetailPdf start={startDate} end={endDate} />}
+      {reportType === 'product_pdf' && <ProductDetailPdf {...monthBounds(reportYear, reportMonth)} />}
 
       {reportType !== 'brand' && reportType !== 'product_pdf' && reportData && !loading && (
         <div className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm">

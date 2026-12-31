@@ -7,6 +7,17 @@ const houseName = value => {
 const keyName = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const productName = p => [p?.name, p?.model].filter(Boolean).join(' - ');
 const number = value => Number(value) || 0;
+const businessDay = value => {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const part = type => parts.find(p => p.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
 const dateLabel = value => {
   if (!value) return '—';
   const d = new Date(value.length === 10 ? value + 'T00:00:00+06:00' : value);
@@ -47,12 +58,10 @@ export async function getProductDetailReport(db, { start, end, house }) {
     if (date < start) m.opening += input - output;
     else if (date <= end) { m.inQty += input; m.outQty += output; m.transferQty += transfer; }
   };
-  const day = value => {
-    if (!value) return '';
-    if (value.length === 10) return value;
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
-  };
+  const day = businessDay;
   for (const bill of bills) {
+    const billDay = day(bill.created_at);
+    if (!billDay || billDay < start || billDay > end) continue;
     if (bill.is_in_house === true || String(bill.is_in_house).toLowerCase() === 'true') continue;
     const location = houseName(bill.house);
     if (house !== 'total' && location !== house) continue;
