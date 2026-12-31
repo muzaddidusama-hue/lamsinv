@@ -4,11 +4,14 @@ import { supabase } from '../supabaseClient';
 
 const money = value => Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
 const houseCode = value => value === 'ho' ? 'HO' : value === 'showroom' ? 'NP' : 'Total';
+const monthLabel = value => new Date(value + 'T12:00:00+06:00').toLocaleDateString('en-GB', {
+  month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka'
+});
 
 function makePages(products, range) {
   const pages = [];
-  for (let i = 0; i < products.length; i += 24) {
-    pages.push({ summary: true, rows: products.slice(i, i + 24), range });
+  for (let i = 0; i < products.length; i += 32) {
+    pages.push({ summary: true, rows: products.slice(i, i + 32), range });
   }
   for (const product of products) {
     const rows = [
@@ -22,13 +25,13 @@ function makePages(products, range) {
   return pages;
 }
 
-function SingleLine({ children }) {
+function SingleLine({ children, rowHeight = 30 }) {
   const text = String(children).replace(/[\r\n]+/g, ' ');
   const context = document.createElement('canvas').getContext('2d');
   if (context) context.font = "13px 'Inter', 'Hind Siliguri', Arial, sans-serif";
   const width = context?.measureText(text).width || 1;
   const size = Math.min(13, 704 * 13 / width);
-  return <div style={{ whiteSpace: 'nowrap', fontSize: size, lineHeight: '30px', padding: '0 8px' }}>{text}</div>;
+  return <div style={{ whiteSpace: 'nowrap', fontSize: size, lineHeight: rowHeight + 'px', padding: '0 8px' }}>{text}</div>;
 }
 
 export default function ProductDetailPdf({ start, end }) {
@@ -67,7 +70,7 @@ export default function ProductDetailPdf({ start, end }) {
 
   return <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h2 className="text-lg font-black text-slate-800">প্রোডাক্ট বিস্তারিত PDF</h2>
-    <p className="text-sm text-slate-500">নির্বাচিত সময়ের বিক্রি এবং শেষ তারিখ পর্যন্ত সংশ্লিষ্ট প্রোডাক্টের ইনওয়ার্ড ইতিহাস ডাউনলোড করুন।</p>
+    <p className="text-sm text-slate-500">নির্বাচিত তারিখসীমার বিক্রি ও ইনওয়ার্ড ইতিহাস ডাউনলোড করুন।</p>
     <div className="flex flex-wrap items-end gap-3">
       <label className="space-y-1 text-sm font-bold text-slate-700"><span className="block">হাউস</span>
         <select value={house} disabled={busy} onChange={e => setHouse(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-4 py-3">
@@ -86,12 +89,13 @@ export default function ProductDetailPdf({ start, end }) {
       }}>
         <div style={{ borderBottom: '3px solid #ea3838', paddingBottom: 12, marginBottom: 18 }}>
           <div style={{ fontSize: 20, fontWeight: 800 }}>LAMS POWER</div>
-          <div style={{ fontSize: 12 }}>{range.start} — {range.end} · {houseCode(range.house)}</div>
+          <div style={{ fontSize: 12 }}>{monthLabel(range.start)}{range.start.slice(0, 7) !== range.end.slice(0, 7) ? ' — ' + monthLabel(range.end) : ''} · {houseCode(range.house)}</div>
+          <div style={{ fontSize: 11, color: '#64748b' }}>{range.start} — {range.end}</div>
         </div>
         {summary ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Product sales overview</div>
-          {rows.map((p, i) => <div key={p.name} style={{ background: i % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 31 }}>
-            <SingleLine>{`${p.name}  |  Qty: ${p.qty}  |  Bills: ${p.sales.length}  |  Total sales: ৳ ${money(p.amount)}`}</SingleLine>
+          {rows.map((p, i) => <div key={p.name} style={{ background: i % 2 ? '#f5f7fa' : '#fff', borderBottom: '1px solid #dbe1e9', height: 28 }}>
+            <SingleLine rowHeight={27}>{`${p.name}  |  Qty: ${p.qty}  |  Bills: ${p.sales.length}  |  Total sales: ৳ ${money(p.amount)}`}</SingleLine>
           </div>)}
         </> : <>
         <div style={{ fontSize: 22, fontWeight: 800, overflowWrap: 'anywhere' }}>{product.name} {continued ? '(continued)' : ''}</div>

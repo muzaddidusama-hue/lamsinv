@@ -31,7 +31,7 @@ export async function getProductDetailReport(db, { start, end, house }) {
       .eq('status', 'paid').gte('created_at', start + 'T00:00:00+06:00')
       .lt('created_at', new Date(new Date(end + 'T00:00:00Z').getTime() + 86400000).toISOString().replace('T00:00:00.000Z', 'T00:00:00+06:00'))
       .order('created_at').order('id')),
-    fetchPages(() => db.from('ledger').select('*').lte('date', end).order('date').order('id'))
+    fetchPages(() => db.from('ledger').select('*').gte('date', start).lte('date', end).order('date').order('id'))
   ]);
   const products = new Map();
   for (const bill of bills) {
@@ -53,6 +53,7 @@ export async function getProductDetailReport(db, { start, end, house }) {
     }
   }
   for (const entry of entries) {
+    if (!entry.date || entry.date < start || entry.date > end) continue;
     if (entry.type && String(entry.type).toLowerCase() !== 'in') continue;
     const product = products.get(keyName(entry.product));
     const location = houseName(entry.house) || houseName(entry.source) || 'ho';
