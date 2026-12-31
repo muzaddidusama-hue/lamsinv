@@ -5,6 +5,8 @@ import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges'
 import ProductBrand from './ProductBrand';
 import ProductDetailPdf from './ProductDetailPdf';
 
+const REPORT_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+
 const Reports = () => {
   const date = new Date();
   const firstDay = new Date(date.getFullYear(), date.getMonth(), 1).toISOString().split('T')[0];
@@ -1151,7 +1153,7 @@ const checkIsTransfer = (val) => {
             </label>
             <label className="text-xs font-bold text-slate-600">মাস
               <select value={reportMonth} onChange={e => selectReportMonth(reportYear, Number(e.target.value))} className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-3 text-base font-bold">
-                {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Date(2024, i, 1).toLocaleDateString('bn-BD', { month: 'long' })}</option>)}
+                {REPORT_MONTHS.map((month, i) => <option key={month} value={i + 1}>{month}</option>)}
               </select>
             </label>
           </div> : <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
