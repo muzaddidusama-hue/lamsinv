@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import * as XLSX from 'xlsx';
 import { subscribeToDatabaseChanges } from '../utils/subscribeToDatabaseChanges';
 import ProductBrand from './ProductBrand';
+import ProductDetailPdf from './ProductDetailPdf';
 
 const Reports = () => {
   const date = new Date();
@@ -1110,6 +1111,7 @@ const checkIsTransfer = (val) => {
             { id: 'product', label: 'প্রোডাক্ট সেলস রিপোর্ট' },
             { id: 'customer', label: 'কাস্টোমার রিপোর্ট' },
             { id: 'product_wise', label: 'প্রোডাক্ট ওয়াইজ রিপোর্ট' },
+            { id: 'product_pdf', label: 'প্রোডাক্ট বিস্তারিত PDF' },
             { id: 'ledger_report', label: 'লেজার রিপোর্ট (In & Out)' },
             { id: 'serial_history', label: 'ইনভার্টার সিরিয়াল' },
             { id: 'brand', label: 'প্রোডাক্ট ব্র্যান্ড' }
@@ -1137,19 +1139,22 @@ const checkIsTransfer = (val) => {
           </div>
         </div>
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
-          <button onClick={generateReport} disabled={loading} className="w-full sm:w-auto bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>
+          {reportType !== 'product_pdf' && <button onClick={generateReport} disabled={loading} className="w-full sm:w-auto bg-[#00a3c7] text-white px-8 py-3 h-[48px] rounded-xl font-bold hover:bg-cyan-700 shadow-lg active:scale-95">{loading ? 'জেনারেট হচ্ছে...' : '📊 রিপোর্ট তৈরি'}</button>}
+          {reportType !== 'product_pdf' && <>
           <button onClick={downloadReportPDF} disabled={pdfLoading} className="bg-slate-900 hover:bg-orange-600 text-white px-6 py-3 rounded-lg font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md active:scale-95">
             {pdfLoading ? 'প্রিন্ট ফাইল রেডি হচ্ছে...' : '📥 Download Formal PDF'}
           </button>
           <button onClick={downloadReportExcel} className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-lg font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md active:scale-95">
             📊 Export to Excel
           </button>
+          </>}
         </div>
       </div>}
 
       {reportType === 'brand' && <ProductBrand />}
+      {reportType === 'product_pdf' && <ProductDetailPdf start={startDate} end={endDate} />}
 
-      {reportType !== 'brand' && reportData && !loading && (
+      {reportType !== 'brand' && reportType !== 'product_pdf' && reportData && !loading && (
         <div className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm">
           
           {reportType === 'summary' && (

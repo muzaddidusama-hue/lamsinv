@@ -1,0 +1,110 @@
+import React, { useRef, useState } from 'react';
+import { getProductDetailReport } from '../utils/productDetailReport';
+import { supabase } from '../supabaseClient';
+
+const money = value => Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+const location = value => value === 'ho' ? 'Head Office' : value === 'showroom' ? 'Showroom' : 'Total';
+
+function makePages(products, range) {
+  const pages = [];
+  for (let i = 0; i < products.length; i += 24) {
+    pages.push({ summary: true, rows: products.slice(i, i + 24), range });
+  }
+  // Fixed-size pages keep each table row intact in the downloaded PDF.
+  for (const product of products) {
+    const rows = [
+      ...product.sales.map(s => ['Sale', s.date, s.bill, s.customer, location(s.house), s.qty, money(s.amount)]),
+      ...product.inwards.map(s => ['Inward', s.date, '—', s.source, location(s.house), s.qty, '—'])
+    ];
+    for (let i = 0; i < rows.length; i += 18) {
+      pages.push({ product, rows: rows.slice(i, i + 18), continued: i > 0, range });
+    }
+  }
+  return pages;
+}
+
+export default function ProductDetailPdf({ start, end }) {
+  const [house, setHouse] = useState('total');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [pages, setPages] = useState([]);
+  const container = useRef(null);
+
+  async function download() {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const products = await getProductDetailReport(supabase, { start, end, house });
+      if (!products.length) { setNotice('এই সীমায় কোনো বিক্রি পাওয়া যায়নি।'); return; }
+      const next = makePages(products, { start, end, house });
+      setPages(next);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await document.fonts.ready;
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const sheets = [...container.current.querySelectorAll('[data-pdf-page]')];
+      for (let i = 0; i < sheets.length; i++) {
+        const canvas = await html2canvas(sheets[i], { scale: 1.5, backgroundColor: '#ffffff', logging: false });
+        if (i) pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      pdf.save(`LAMS-Product-Report-${house}-${start}-${end}.pdf`);
+      setNotice(`${products.length}টি প্রোডাক্টের রিপোর্ট ডাউনলোড হয়েছে।`);
+    } catch (error) { setNotice(error.message || 'PDF তৈরি করা যায়নি।'); }
+    finally { setBusy(false); setPages([]); }
+  }
+
+  return <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 className="text-lg font-black text-slate-800">প্রোডাক্ট বিস্তারিত PDF</h2>
+    <p className="text-sm text-slate-500">নির্বাচিত সময়ের বিক্রি এবং শেষ তারিখ পর্যন্ত সংশ্লিষ্ট প্রোডাক্টের ইনওয়ার্ড ইতিহাস ডাউনলোড করুন।</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="space-y-1 text-sm font-bold text-slate-700"><span className="block">হাউস</span>
+        <select value={house} disabled={busy} onChange={e => setHouse(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+          <option value="total">টোটাল</option><option value="ho">হেড অফিস</option><option value="showroom">শোরুম</option>
+        </select>
+      </label>
+      <button type="button" onClick={download} disabled={busy} className="rounded-xl bg-[#ea3838] px-5 py-3 font-bold text-white disabled:opacity-50">
+        {busy ? 'PDF তৈরি হচ্ছে...' : 'PDF জেনারেট ও ডাউনলোড'}
+      </button>
+    </div>
+    {notice && <p role="status" className="text-sm text-slate-600">{notice}</p>}
+    <div ref={container} aria-hidden="true" style={{ position: 'absolute', left: '-10000px', top: 0, pointerEvents: 'none' }}>
+      {pages.map(({ product, rows, continued, range, summary }, index) => <div key={index} data-pdf-page style={{
+        width: 794, height: 1123, boxSizing: 'border-box', padding: 38, background: '#fff', color: '#172033',
+        fontFamily: "'Inter', 'Hind Siliguri', Arial, sans-serif", position: 'relative'
+      }}>
+        <div style={{ borderBottom: '3px solid #ea3838', paddingBottom: 12, marginBottom: 18 }}>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>LAMS POWER</div>
+          <div style={{ fontSize: 12 }}>{range.start} — {range.end} · {location(range.house)}</div>
+        </div>
+        {summary ? <>
+          <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Product sales overview</div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead><tr>{['Product', 'Qty', 'Bills', 'Total sales'].map(h => <th key={h} style={{ textAlign: 'left', padding: 8, background: '#172033', color: '#fff' }}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map(p => <tr key={p.name}>{[p.name, p.qty, p.sales.length, money(p.amount)].map((v, i) =>
+              <td key={i} style={{ padding: 8, borderBottom: '1px solid #dbe1e9' }}>{v}</td>)}</tr>)}</tbody>
+          </table>
+        </> : <>
+        <div style={{ fontSize: 22, fontWeight: 800, overflowWrap: 'anywhere' }}>{product.name} {continued ? '(continued)' : ''}</div>
+        <div style={{ margin: '10px 0 18px', fontSize: 14, fontWeight: 700 }}>
+          Total sales: ৳ {money(product.amount)} · Quantity: {product.qty} · Bills: {product.sales.length}
+        </div>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11 }}>
+          <thead><tr>{['Type', 'Date', 'Bill', 'Customer / Source', 'House', 'Qty', 'Amount'].map((h, i) =>
+            <th key={h} style={{ background: '#172033', color: '#fff', textAlign: 'left', padding: 6, width: [48, 72, 60, 190, 80, 35, 65][i] }}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((row, ri) => <tr key={ri}>{row.map((cell, ci) => <td key={ci} style={{
+            padding: 6, borderBottom: '1px solid #dbe1e9', overflowWrap: 'anywhere', verticalAlign: 'top',
+            background: ri % 2 ? '#f5f7fa' : '#fff'
+          }}>{cell}</td>)}</tr>)}</tbody>
+        </table>
+        </>}
+        <div style={{ position: 'absolute', bottom: 28, left: 38, right: 38, borderTop: '1px solid #ddd', paddingTop: 8, fontSize: 11, color: '#64748b' }}>
+          Product sales & inward report · Page {index + 1} / {pages.length}
+        </div>
+      </div>)}
+    </div>
+  </div>;
+}
